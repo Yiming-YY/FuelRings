@@ -1,0 +1,134 @@
+import Foundation
+
+public struct QuotaNotificationEvent: Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let body: String
+
+    public init(id: String, title: String, body: String) {
+        self.id = id
+        self.title = title
+        self.body = body
+    }
+}
+
+public final class QuotaAlertEvaluator: @unchecked Sendable {
+    private let userDefaults: UserDefaults
+    private let storageKey: String
+    private var hasBaseline = false
+    private var lastPercentages: [RingID: Int] = [:]
+    private var alertedLowKeys: Set<String>
+
+    public init(
+        userDefaults: UserDefaults = .standard,
+        storageKey: String = "FuelRings.alertedLowKeys.v1"
+    ) {
+        self.userDefaults = userDefaults
+        self.storageKey = storageKey
+        let saved = userDefaults.stringArray(forKey: storageKey) ?? []
+        self.alertedLowKeys = Set(saved)
+    }
+
+    private func persistKeys() {
+        userDefaults.set(Array(alertedLowKeys).sorted(), forKey: storageKey)
+    }
+
+    public func evaluate(
+        snapshot: QuotaSnapshot,
+        settings: WidgetSettings,
+        now: Date = Date()
+    ) -> [QuotaNotificationEvent] {
+        guard !settings.demoMode else { return [] }
+
+        let lang = settings.language.resolved()
+        let enabledSet = Set(
+            settings.enabledCategories.isEmpty ? RingCategory.allCases : settings.enabledCategories
+        )
+
+        var currentPercentages: [RingID: Int] = [:]
+        for id in RingID.allCases where enabledSet.contains(id.category) {
+            if let pct = snapshot.reading(for: id).remainingPercentageInt {
+                currentPercentages[id] = pct
+            }
+        }
+
+        // Suppress alerts on initial cold launch so we establish a clean baseline first.
+        guard hasBaseline else {
+            lastPercentages = currentPercentages
+            hasBaseline = true
+            return []
+        }
+
+        var events: [QuotaNotificationEvent] = []
+        var keysDirty = false
+
+        for id in RingID.allCases where enabledSet.contains(id.category) {
+            let reading = snapshot.reading(for: id)
+            guard let pct = reading.remainingPercentageInt else { continue }
+            let previousPct = lastPercentages[id]
+
+            if pct > settings.lowQuotaThresholdPercent + 5 {
+                let prefix = "\(id.rawValue)-"
+                let filtered = alertedLowKeys.filter { !$0.hasPrefix(prefix) }
+                if filtered.count != alertedLowKeys.count {
+                    alertedLowKeys = filtered
+                    keysDirty = true
+                }
+            }
+
+            if settings.lowQuotaAlertEnabled && pct <= settings.lowQuotaThresholdPercent {
+                let resetBucket = reading.resetAt.map { Int(($0.timeIntervalSince1970 / 300.0).rounded()) } ?? -1
+                let cycleKey = "\(id.rawValue)-\(resetBucket)"
+                if !alertedLowKeys.contains(cycleKey) {
+                    alertedLowKeys.insert(cycleKey)
+                    keysDirty = true
+                    let exactReset = reading.resetAt.map {
+                        CountdownFormatter.formatExactResetTime(resetAt: $0, now: now, language: lang)
+                    }
+                    let body: String = {
+                        let ringName = id.localizedTitle(lang)
+                        switch lang {
+                        case .zhHans:
+                            let suffix = exactReset.map { "，预计 \($0) 恢复" } ?? ""
+                            return "\(ringName) \(L10n.string(.alertLowBodyPrefix, language: lang)) \(pct)%\(suffix)"
+                        case .en:
+                            let suffix = exactReset.map { " (\(L10n.string(.alertLowResetPrefix, language: lang)) \($0))" } ?? ""
+                            return "\(ringName): \(pct)% left\(suffix)"
+                        case .ja:
+                            let suffix = exactReset.map { "（\($0) \(L10n.string(.alertLowResetPrefix, language: lang))）" } ?? ""
+                            return "\(ringName) \(L10n.string(.alertLowBodyPrefix, language: lang)) \(pct)%\(suffix)"
+                        }
+                    }()
+                    events.append(
+                        QuotaNotificationEvent(
+                            id: "low-\(cycleKey)",
+                            title: L10n.string(.alertLowTitle, language: lang),
+                            body: body
+                        )
+                    )
+                }
+            }
+
+            if settings.fullRecoveryAlertEnabled,
+               let prev = previousPct,
+               prev < 100 && pct == 100 {
+                let ringName = id.localizedTitle(lang)
+                events.append(
+                    QuotaNotificationEvent(
+                        id: "full-\(id.rawValue)-\(Int(now.timeIntervalSince1970))",
+                        title: L10n.string(.alertFullTitle, language: lang),
+                        body: "\(ringName) \(L10n.string(.alertFullBodySuffix, language: lang))"
+                    )
+                )
+            }
+
+            lastPercentages[id] = pct
+        }
+
+        if keysDirty {
+            persistKeys()
+        }
+
+        return events
+    }
+}

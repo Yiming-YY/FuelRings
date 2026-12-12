@@ -1,0 +1,13 @@
+"AI Quota · Single Ring" = "AI 额度 · 单厂双环";
+"Concentric 5h & weekly ring for one AI provider. Defaults to your active provider; right-click to pin." = "单厂 5h 与周窗口同心双环，默认跟随已启用厂商，右键可固定显示";
+"AI Quota" = "AI 额度";
+"Adaptive 1–3 provider quota card with Individual and Concentric ring styles." = "支持 1–3 家厂商自适应排版，自由配色并随时切换独立环 / 同心双环";
+"Refresh AI Quotas" = "刷新 AI 额度";
+"Trigger FuelRings to sync live quotas immediately." = "触发 FuelRings 立即同步实时额度";
+"AI Provider" = "AI 厂商";
+"Auto (Active)" = "自动（已启用）";
+"Claude" = "Claude";
+"Gemini" = "Gemini";
+"Codex" = "Codex";
+"Select Provider" = "选择显示厂商";
+"Choose which AI provider this small widget displays." = "选择此小组件显示的 AI 厂商";

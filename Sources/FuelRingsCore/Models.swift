@@ -1,0 +1,571 @@
+import Foundation
+
+public enum RingCategory: String, CaseIterable, Codable, Identifiable, Sendable {
+    case claude
+    case gemini
+    case codex
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .claude: return "Claude"
+        case .gemini: return "Gemini"
+        case .codex: return "Codex"
+        }
+    }
+
+    public var shortWindowID: RingID {
+        switch self {
+        case .claude: return .claude5h
+        case .gemini: return .gemini5h
+        case .codex: return .codex5h
+        }
+    }
+
+    public var longWindowID: RingID {
+        switch self {
+        case .claude: return .claude7d
+        case .gemini: return .geminiWeekly
+        case .codex: return .codex7d
+        }
+    }
+}
+
+public enum RingDisplayStyle: String, CaseIterable, Codable, Sendable {
+    case separate
+    case concentric
+
+    public var displayName: String {
+        localizedName(.zhHans)
+    }
+
+    public func localizedName(_ language: ResolvedLanguage) -> String {
+        switch self {
+        case .separate: return L10n.string(.styleSeparate, language: language)
+        case .concentric: return L10n.string(.styleConcentric, language: language)
+        }
+    }
+}
+
+public enum MenuBarDisplayMode: String, CaseIterable, Codable, Sendable {
+    case iconOnly
+    case lowQuotaDot
+
+    public func localizedName(_ language: ResolvedLanguage) -> String {
+        switch self {
+        case .iconOnly: return L10n.string(.menuBarIconOnly, language: language)
+        case .lowQuotaDot: return L10n.string(.menuBarLowDot, language: language)
+        }
+    }
+}
+
+public enum ClaudeDataSource: String, CaseIterable, Codable, Sendable {
+    case auto
+    case antigravity
+    case claudeCode
+
+    public func localizedName(_ language: ResolvedLanguage) -> String {
+        switch self {
+        case .auto: return L10n.string(.claudeSourceAuto, language: language)
+        case .antigravity: return L10n.string(.claudeSourceAntigravity, language: language)
+        case .claudeCode: return L10n.string(.claudeSourceClaudeCode, language: language)
+        }
+    }
+}
+
+public struct CodexExtras: Equatable, Codable, Sendable {
+    public let planType: String?
+    public let resetCreditsAvailable: Int?
+    public let resetCreditsApplicable: Int?
+    public let hasExtraCredits: Bool
+    public let unlimitedCredits: Bool
+    public let extraCreditsBalance: String?
+
+    public init(
+        planType: String? = nil,
+        resetCreditsAvailable: Int? = nil,
+        resetCreditsApplicable: Int? = nil,
+        hasExtraCredits: Bool = false,
+        unlimitedCredits: Bool = false,
+        extraCreditsBalance: String? = nil
+    ) {
+        self.planType = planType
+        self.resetCreditsAvailable = resetCreditsAvailable
+        self.resetCreditsApplicable = resetCreditsApplicable
+        self.hasExtraCredits = hasExtraCredits
+        self.unlimitedCredits = unlimitedCredits
+        self.extraCreditsBalance = extraCreditsBalance
+    }
+}
+
+public enum RingID: String, CaseIterable, Codable, Identifiable, Sendable {
+    case claude5h
+    case claude7d
+    case gemini5h
+    case geminiWeekly
+    case codex5h
+    case codex7d
+
+    public var id: String { rawValue }
+
+    public var displayTitle: String {
+        localizedTitle(.zhHans)
+    }
+
+    public func localizedTitle(_ language: ResolvedLanguage) -> String {
+        switch (self, language) {
+        case (.claude5h, _): return "Claude 5h"
+        case (.claude7d, .zhHans): return "Claude 7天"
+        case (.claude7d, .en): return "Claude 7d"
+        case (.claude7d, .ja): return "Claude 7日"
+        case (.gemini5h, _): return "Gemini 5h"
+        case (.geminiWeekly, .zhHans): return "Gemini 周"
+        case (.geminiWeekly, .en): return "Gemini 7d"
+        case (.geminiWeekly, .ja): return "Gemini 週"
+        case (.codex5h, _): return "Codex 5h"
+        case (.codex7d, .zhHans): return "Codex 7天"
+        case (.codex7d, .en): return "Codex 7d"
+        case (.codex7d, .ja): return "Codex 7日"
+        }
+    }
+
+    public var shortPeriodLabel: String { "5h" }
+
+    public func longPeriodLabel(_ language: ResolvedLanguage) -> String {
+        switch language {
+        case .zhHans: return "7天"
+        case .en: return "7d"
+        case .ja: return "週間"
+        }
+    }
+
+    public var category: RingCategory {
+        switch self {
+        case .claude5h, .claude7d: return .claude
+        case .gemini5h, .geminiWeekly: return .gemini
+        case .codex5h, .codex7d: return .codex
+        }
+    }
+
+    public static var topRow5h: [RingID] {
+        [.claude5h, .gemini5h, .codex5h]
+    }
+
+    public static var bottomRowWeekly: [RingID] {
+        [.claude7d, .geminiWeekly, .codex7d]
+    }
+}
+
+public struct ThemeColor: Equatable, Codable, Sendable {
+    public var hue: Double
+    public var saturation: Double
+    public var brightness: Double
+
+    public init(hue: Double, saturation: Double, brightness: Double) {
+        self.hue = min(max(hue, 0.0), 1.0)
+        self.saturation = min(max(saturation, 0.0), 1.0)
+        self.brightness = min(max(brightness, 0.0), 1.0)
+    }
+
+    public init?(hex: String) {
+        var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("#") {
+            cleaned.removeFirst()
+        }
+        guard cleaned.count == 6, let value = UInt64(cleaned, radix: 16) else {
+            return nil
+        }
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+
+        let maxC = max(r, max(g, b))
+        let minC = min(r, min(g, b))
+        let delta = maxC - minC
+
+        var h = 0.0
+        if delta > 0.0001 {
+            if maxC == r {
+                h = ((g - b) / delta).truncatingRemainder(dividingBy: 6.0)
+            } else if maxC == g {
+                h = ((b - r) / delta) + 2.0
+            } else {
+                h = ((r - g) / delta) + 4.0
+            }
+            h /= 6.0
+            if h < 0 { h += 1.0 }
+        }
+        let s = maxC > 0.0001 ? (delta / maxC) : 0.0
+        self.init(hue: h, saturation: s, brightness: maxC)
+    }
+
+    public var rgbComponents: (r: Double, g: Double, b: Double) {
+        let h = hue * 6.0
+        let sector = Int(floor(h)) % 6
+        let f = h - floor(h)
+        let p = brightness * (1.0 - saturation)
+        let q = brightness * (1.0 - saturation * f)
+        let t = brightness * (1.0 - saturation * (1.0 - f))
+
+        switch sector {
+        case 0: return (brightness, t, p)
+        case 1: return (q, brightness, p)
+        case 2: return (p, brightness, t)
+        case 3: return (p, q, brightness)
+        case 4: return (t, p, brightness)
+        default: return (brightness, p, q)
+        }
+    }
+
+    public var hexString: String {
+        let (r, g, b) = rgbComponents
+        let ri = Int((min(max(r, 0), 1) * 255.0).rounded())
+        let gi = Int((min(max(g, 0), 1) * 255.0).rounded())
+        let bi = Int((min(max(b, 0), 1) * 255.0).rounded())
+        return String(format: "#%02X%02X%02X", ri, gi, bi)
+    }
+
+    public func clampedForCardContrast() -> ThemeColor {
+        ThemeColor(
+            hue: hue,
+            saturation: min(max(saturation, 0.0), 0.85),
+            brightness: min(max(brightness, 0.15), 0.48)
+        )
+    }
+}
+
+public enum WidgetTheme: String, CaseIterable, Codable, Sendable {
+    case sunsetPlum
+    case weatherSlate
+    case softCharcoal
+    case midnightViolet
+    case pineTeal
+    case amberDusk
+    case custom
+
+    public static var presets: [WidgetTheme] {
+        [.sunsetPlum, .weatherSlate, .softCharcoal, .midnightViolet, .pineTeal, .amberDusk]
+    }
+
+    public var displayName: String {
+        localizedName(.zhHans)
+    }
+
+    public func localizedName(_ language: ResolvedLanguage) -> String {
+        switch self {
+        case .sunsetPlum: return L10n.string(.themeSunsetPlum, language: language)
+        case .weatherSlate: return L10n.string(.themeWeatherSlate, language: language)
+        case .softCharcoal: return L10n.string(.themeSoftCharcoal, language: language)
+        case .midnightViolet: return L10n.string(.themeMidnightViolet, language: language)
+        case .pineTeal: return L10n.string(.themePineTeal, language: language)
+        case .amberDusk: return L10n.string(.themeAmberDusk, language: language)
+        case .custom: return L10n.string(.themeCustom, language: language)
+        }
+    }
+
+    public var presetColor: ThemeColor {
+        switch self {
+        case .sunsetPlum:
+            return ThemeColor(hue: 0.92, saturation: 0.52, brightness: 0.38)
+        case .weatherSlate:
+            return ThemeColor(hue: 0.60, saturation: 0.40, brightness: 0.30)
+        case .softCharcoal:
+            return ThemeColor(hue: 0.78, saturation: 0.10, brightness: 0.24)
+        case .midnightViolet:
+            return ThemeColor(hue: 0.73, saturation: 0.54, brightness: 0.26)
+        case .pineTeal:
+            return ThemeColor(hue: 0.48, saturation: 0.56, brightness: 0.28)
+        case .amberDusk:
+            return ThemeColor(hue: 0.07, saturation: 0.55, brightness: 0.34)
+        case .custom:
+            return ThemeColor(hue: 0.60, saturation: 0.40, brightness: 0.30)
+        }
+    }
+}
+
+public struct RingReading: Equatable, Codable, Sendable {
+    public let id: RingID
+    public let remainingFraction: Double?
+    public let resetAt: Date?
+    public let subtitleOverride: String?
+    public let statusNote: String?
+
+    public init(
+        id: RingID,
+        remainingFraction: Double?,
+        resetAt: Date? = nil,
+        subtitleOverride: String? = nil,
+        statusNote: String? = nil
+    ) {
+        self.id = id
+        if let remainingFraction {
+            self.remainingFraction = min(max(remainingFraction, 0.0), 1.0)
+        } else {
+            self.remainingFraction = nil
+        }
+        self.resetAt = resetAt
+        self.subtitleOverride = subtitleOverride
+        self.statusNote = statusNote
+    }
+
+    public var remainingPercentageInt: Int? {
+        guard let remainingFraction else { return nil }
+        return Int((remainingFraction * 100.0).rounded())
+    }
+}
+
+public struct ProviderStatus: Equatable, Codable, Sendable {
+    public enum State: Equatable, Codable, Sendable {
+        case ok(detail: String)
+        case unconfigured(hint: String)
+        case error(message: String)
+    }
+
+    public let providerName: String
+    public let state: State
+    public let updatedAt: Date
+
+    public init(providerName: String, state: State, updatedAt: Date = Date()) {
+        self.providerName = providerName
+        self.state = state
+        self.updatedAt = updatedAt
+    }
+
+    public var shortSummary: String {
+        switch state {
+        case .ok(let detail):
+            return "\(providerName): \(detail)"
+        case .unconfigured(let hint):
+            return "\(providerName): 未配置 (\(hint))"
+        case .error(let message):
+            return "\(providerName): 异常 (\(message))"
+        }
+    }
+}
+
+public struct QuotaSnapshot: Equatable, Codable, Sendable {
+    public let readings: [RingID: RingReading]
+    public let diagnostics: [ProviderStatus]
+    public let fetchedAt: Date
+    public let theme: WidgetTheme
+    public let customColor: ThemeColor
+    public let ringStyle: RingDisplayStyle
+    public let visibleCategories: [RingCategory]
+    public let codexExtras: CodexExtras?
+    public let language: AppLanguage
+
+    private enum CodingKeys: String, CodingKey {
+        case readings
+        case diagnostics
+        case fetchedAt
+        case theme
+        case customColor
+        case ringStyle
+        case visibleCategories
+        case codexExtras
+        case language
+    }
+
+    public init(
+        readings: [RingID: RingReading],
+        diagnostics: [ProviderStatus],
+        fetchedAt: Date = Date(),
+        theme: WidgetTheme = .weatherSlate,
+        customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
+        ringStyle: RingDisplayStyle = .separate,
+        visibleCategories: [RingCategory] = RingCategory.allCases,
+        codexExtras: CodexExtras? = nil,
+        language: AppLanguage = .system
+    ) {
+        self.readings = readings
+        self.diagnostics = diagnostics
+        self.fetchedAt = fetchedAt
+        self.theme = theme
+        self.customColor = customColor
+        self.ringStyle = ringStyle
+        let ordered = RingCategory.allCases.filter { visibleCategories.contains($0) }
+        self.visibleCategories = ordered.isEmpty ? RingCategory.allCases : ordered
+        self.codexExtras = codexExtras
+        self.language = language
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.readings = try container.decode([RingID: RingReading].self, forKey: .readings)
+        self.diagnostics = try container.decode([ProviderStatus].self, forKey: .diagnostics)
+        self.fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
+        self.theme = try container.decodeIfPresent(WidgetTheme.self, forKey: .theme) ?? .weatherSlate
+        self.customColor = try container.decodeIfPresent(ThemeColor.self, forKey: .customColor) ?? self.theme.presetColor
+        self.ringStyle = try container.decodeIfPresent(RingDisplayStyle.self, forKey: .ringStyle) ?? .separate
+        let decodedCats = try container.decodeIfPresent([RingCategory].self, forKey: .visibleCategories) ?? RingCategory.allCases
+        let ordered = RingCategory.allCases.filter { decodedCats.contains($0) }
+        self.visibleCategories = ordered.isEmpty ? RingCategory.allCases : ordered
+        self.codexExtras = try container.decodeIfPresent(CodexExtras.self, forKey: .codexExtras)
+        self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
+    }
+
+    public var resolvedThemeColor: ThemeColor {
+        theme == .custom ? customColor : theme.presetColor
+    }
+
+    public var activeCategories: [RingCategory] {
+        let ordered = RingCategory.allCases.filter { visibleCategories.contains($0) }
+        return ordered.isEmpty ? RingCategory.allCases : ordered
+    }
+
+    public var activeRingIDs: [RingID] {
+        let cats = activeCategories
+        return RingID.allCases.filter { cats.contains($0.category) }
+    }
+
+    public func reading(for id: RingID) -> RingReading {
+        readings[id] ?? RingReading(id: id, remainingFraction: nil)
+    }
+
+    public func lowestRemainingPercentage(for categories: [RingCategory]? = nil) -> Int? {
+        let cats = categories ?? activeCategories
+        let targetIDs = RingID.allCases.filter { cats.contains($0.category) }
+        return targetIDs.compactMap { reading(for: $0).remainingPercentageInt }.min()
+    }
+
+    public func hasMeaningfulChange(comparedTo previous: QuotaSnapshot?) -> Bool {
+        guard let previous else { return true }
+        if theme != previous.theme
+            || customColor != previous.customColor
+            || ringStyle != previous.ringStyle
+            || activeCategories != previous.activeCategories
+            || codexExtras != previous.codexExtras
+            || language != previous.language {
+            return true
+        }
+        for id in RingID.allCases {
+            let lhs = reading(for: id)
+            let rhs = previous.reading(for: id)
+            if lhs.remainingPercentageInt != rhs.remainingPercentageInt {
+                return true
+            }
+            if lhs.subtitleOverride != rhs.subtitleOverride {
+                return true
+            }
+            let lhsBucket = lhs.resetAt.map { Int(($0.timeIntervalSince1970 / 60.0).rounded()) }
+            let rhsBucket = rhs.resetAt.map { Int(($0.timeIntervalSince1970 / 60.0).rounded()) }
+            if lhsBucket != rhsBucket {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+public struct WidgetSettings: Equatable, Codable, Sendable {
+    public var refreshIntervalSeconds: Int
+    public var demoMode: Bool
+    public var theme: WidgetTheme
+    public var customColor: ThemeColor
+    public var agyPath: String
+    public var antigravityOAuthPath: String
+    public var antigravityCustomJSONPath: String
+    public var codexAuthPath: String
+    public var ringStyle: RingDisplayStyle
+    public var enabledCategories: [RingCategory]
+    public var lowQuotaAlertEnabled: Bool
+    public var lowQuotaThresholdPercent: Int
+    public var fullRecoveryAlertEnabled: Bool
+    public var hasDismissedDesktopGuide: Bool
+    public var menuBarMode: MenuBarDisplayMode
+    public var language: AppLanguage
+    public var claudeDataSource: ClaudeDataSource
+    public var hasCustomizedCategories: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case refreshIntervalSeconds
+        case demoMode
+        case theme
+        case customColor
+        case agyPath
+        case antigravityOAuthPath
+        case antigravityCustomJSONPath
+        case codexAuthPath
+        case ringStyle
+        case enabledCategories
+        case lowQuotaAlertEnabled
+        case lowQuotaThresholdPercent
+        case fullRecoveryAlertEnabled
+        case hasDismissedDesktopGuide
+        case menuBarMode
+        case language
+        case claudeDataSource
+        case hasCustomizedCategories
+    }
+
+    public init(
+        refreshIntervalSeconds: Int = 60,
+        demoMode: Bool = false,
+        theme: WidgetTheme = .weatherSlate,
+        customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
+        agyPath: String = "",
+        antigravityOAuthPath: String = "~/.gemini/oauth_creds.json",
+        antigravityCustomJSONPath: String = "~/.config/fuel-rings/antigravity.json",
+        codexAuthPath: String = "~/.codex/auth.json",
+        ringStyle: RingDisplayStyle = .separate,
+        enabledCategories: [RingCategory] = RingCategory.allCases,
+        lowQuotaAlertEnabled: Bool = false,
+        lowQuotaThresholdPercent: Int = 20,
+        fullRecoveryAlertEnabled: Bool = false,
+        hasDismissedDesktopGuide: Bool = false,
+        menuBarMode: MenuBarDisplayMode = .iconOnly,
+        language: AppLanguage = .system,
+        claudeDataSource: ClaudeDataSource = .auto,
+        hasCustomizedCategories: Bool = false
+    ) {
+        self.refreshIntervalSeconds = refreshIntervalSeconds
+        self.demoMode = demoMode
+        self.theme = theme
+        self.customColor = customColor
+        self.agyPath = agyPath
+        self.antigravityOAuthPath = antigravityOAuthPath
+        self.antigravityCustomJSONPath = antigravityCustomJSONPath
+        self.codexAuthPath = codexAuthPath
+        self.ringStyle = ringStyle
+        let ordered = RingCategory.allCases.filter { enabledCategories.contains($0) }
+        self.enabledCategories = ordered.isEmpty ? RingCategory.allCases : ordered
+        self.lowQuotaAlertEnabled = lowQuotaAlertEnabled
+        self.lowQuotaThresholdPercent = lowQuotaThresholdPercent
+        self.fullRecoveryAlertEnabled = fullRecoveryAlertEnabled
+        self.hasDismissedDesktopGuide = hasDismissedDesktopGuide
+        self.menuBarMode = menuBarMode
+        self.language = language
+        self.claudeDataSource = claudeDataSource
+        self.hasCustomizedCategories = hasCustomizedCategories
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.refreshIntervalSeconds = try container.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds) ?? 60
+        self.demoMode = try container.decodeIfPresent(Bool.self, forKey: .demoMode) ?? false
+        self.theme = try container.decodeIfPresent(WidgetTheme.self, forKey: .theme) ?? .weatherSlate
+        self.customColor = try container.decodeIfPresent(ThemeColor.self, forKey: .customColor) ?? self.theme.presetColor
+        self.agyPath = try container.decodeIfPresent(String.self, forKey: .agyPath) ?? ""
+        self.antigravityOAuthPath = try container.decodeIfPresent(String.self, forKey: .antigravityOAuthPath) ?? "~/.gemini/oauth_creds.json"
+        self.antigravityCustomJSONPath = try container.decodeIfPresent(String.self, forKey: .antigravityCustomJSONPath) ?? "~/.config/fuel-rings/antigravity.json"
+        self.codexAuthPath = try container.decodeIfPresent(String.self, forKey: .codexAuthPath) ?? "~/.codex/auth.json"
+        self.ringStyle = try container.decodeIfPresent(RingDisplayStyle.self, forKey: .ringStyle) ?? .separate
+        let hadSavedCategories = container.contains(.enabledCategories)
+        let decodedCats = try container.decodeIfPresent([RingCategory].self, forKey: .enabledCategories) ?? RingCategory.allCases
+        let ordered = RingCategory.allCases.filter { decodedCats.contains($0) }
+        self.enabledCategories = ordered.isEmpty ? RingCategory.allCases : ordered
+        self.lowQuotaAlertEnabled = try container.decodeIfPresent(Bool.self, forKey: .lowQuotaAlertEnabled) ?? false
+        self.lowQuotaThresholdPercent = try container.decodeIfPresent(Int.self, forKey: .lowQuotaThresholdPercent) ?? 20
+        self.fullRecoveryAlertEnabled = try container.decodeIfPresent(Bool.self, forKey: .fullRecoveryAlertEnabled) ?? false
+        self.hasDismissedDesktopGuide = try container.decodeIfPresent(Bool.self, forKey: .hasDismissedDesktopGuide) ?? false
+        self.menuBarMode = (try? container.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarMode)) ?? .iconOnly
+        self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
+        self.claudeDataSource = try container.decodeIfPresent(ClaudeDataSource.self, forKey: .claudeDataSource) ?? .auto
+        self.hasCustomizedCategories = try container.decodeIfPresent(Bool.self, forKey: .hasCustomizedCategories) ?? hadSavedCategories
+    }
+
+    public var resolvedThemeColor: ThemeColor {
+        theme == .custom ? customColor : theme.presetColor
+    }
+}

@@ -1,0 +1,13 @@
+"AI Quota · Single Ring" = "AI Quota · Single Ring";
+"Concentric 5h & weekly ring for one AI provider. Defaults to your active provider; right-click to pin." = "Concentric 5h & weekly ring for one AI provider. Defaults to your active provider; right-click to pin.";
+"AI Quota" = "AI Quota";
+"Adaptive 1–3 provider quota card with Individual and Concentric ring styles." = "Adaptive 1–3 provider quota card with Individual and Concentric ring styles.";
+"Refresh AI Quotas" = "Refresh AI Quotas";
+"Trigger FuelRings to sync live quotas immediately." = "Trigger FuelRings to sync live quotas immediately.";
+"AI Provider" = "AI Provider";
+"Auto (Active)" = "Auto (Active)";
+"Claude" = "Claude";
+"Gemini" = "Gemini";
+"Codex" = "Codex";
+"Select Provider" = "Select Provider";
+"Choose which AI provider this small widget displays." = "Choose which AI provider this small widget displays.";

@@ -1,0 +1,392 @@
+import Foundation
+
+public enum ResolvedLanguage: String, Equatable, Sendable {
+    case zhHans = "zh-Hans"
+    case en = "en"
+    case ja = "ja"
+}
+
+public enum AppLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
+    case system
+    case zhHans
+    case en
+    case ja
+
+    public var id: String { rawValue }
+
+    public func resolved(preferredLanguages: [String] = Locale.preferredLanguages) -> ResolvedLanguage {
+        switch self {
+        case .zhHans:
+            return .zhHans
+        case .en:
+            return .en
+        case .ja:
+            return .ja
+        case .system:
+            guard let first = preferredLanguages.first?.lowercased() else {
+                return .en
+            }
+            if first.hasPrefix("zh") {
+                return .zhHans
+            }
+            if first.hasPrefix("ja") {
+                return .ja
+            }
+            return .en
+        }
+    }
+
+    public func optionLabel(for uiLang: ResolvedLanguage) -> String {
+        switch self {
+        case .system:
+            return L10n.string(.langSystem, language: uiLang)
+        case .zhHans:
+            return "中文"
+        case .en:
+            return "EN"
+        case .ja:
+            return "日本語"
+        }
+    }
+}
+
+public enum L10n {
+    public enum Key {
+        case tabOverview
+        case tabAppearance
+        case tabSettings
+        case widgetTitle
+        case syncPrefix
+        case syncFailed
+        case refreshing
+        case lastSync
+        case quit
+        case refreshTooltip
+        case fullQuota
+        case noData
+        case waitSync
+        case shortWindow5h
+        case longWindow7d
+        case resetSuffix
+        case voucherBadge
+        case extraBalanceBadge
+        case guideTitle
+        case guideDone
+        case guideStep1
+        case guideStep2
+        case agNotReady
+        case codexNotReady
+        case claudeCodeNotReady
+        case pickAgy
+        case styleSeparate
+        case styleConcentric
+        case saturationLabel
+        case depthLabel
+        case themeSunsetPlum
+        case themeWeatherSlate
+        case themeSoftCharcoal
+        case themeMidnightViolet
+        case themePineTeal
+        case themeAmberDusk
+        case themeCustom
+        case sectionGeneral
+        case launchAtLogin
+        case launchAtLoginDesc
+        case launchAtLoginAppOnly
+        case refreshFrequency
+        case activityDebounceHint
+        case sec30
+        case min1
+        case min3
+        case min5
+        case menuBarDisplay
+        case menuBarIconOnly
+        case menuBarLowDot
+        case languageLabel
+        case langSystem
+        case sectionProviders
+        case providersHint
+        case sectionAlerts
+        case lowQuotaAlert
+        case lowQuotaAlertDesc
+        case belowPercent
+        case fullRecoveryAlert
+        case fullRecoveryAlertDesc
+        case alertsFootnote
+        case sectionDataAndConfig
+        case claudeSourceTitle
+        case claudeSourceAuto
+        case claudeSourceAntigravity
+        case claudeSourceClaudeCode
+        case claudeSourceKeychainHint
+        case agyExecutableLabel
+        case agyAutoDetected
+        case agyNotFound
+        case changeButton
+        case resetButton
+        case demoMode
+        case demoModeDesc
+        case configFolder
+        case openFolder
+        case desktopGuideSetting
+        case desktopGuideSettingDesc
+        case viewButton
+        case watcherActive
+        case alertLowTitle
+        case alertLowBodyPrefix
+        case alertLowResetPrefix
+        case alertFullTitle
+        case alertFullBodySuffix
+        case previewMediumTooltip
+        case previewSmallTooltip
+        case smallWidgetCaption
+        case smallWidgetEditTip
+        case dataSourceLabel
+        case connectedStatus
+        case useClaudeCode
+        case pickAgyPanelTitle
+        case launchAtLoginErrorTitle
+    }
+
+    private static func pick(_ zhHans: String, _ en: String, _ ja: String, for language: ResolvedLanguage) -> String {
+        switch language {
+        case .zhHans: return zhHans
+        case .en: return en
+        case .ja: return ja
+        }
+    }
+
+    public static func string(_ key: Key, language: ResolvedLanguage) -> String {
+        let pair: (String, String, String)
+        switch key {
+        case .tabOverview: pair = ("概览", "Overview", "概要")
+        case .tabAppearance: pair = ("外观", "Style", "外観")
+        case .tabSettings: pair = ("设置", "Settings", "設定")
+        case .widgetTitle: pair = ("AI 额度", "AI Quota", "AI クォータ")
+        case .syncPrefix: pair = ("同步", "Sync", "同期")
+        case .syncFailed: pair = ("异常", "Error", "エラー")
+        case .refreshing: pair = ("正在同步...", "Syncing...", "同期中...")
+        case .lastSync: pair = ("上次同步", "Synced", "最終同期")
+        case .quit: pair = ("退出", "Quit", "終了")
+        case .refreshTooltip: pair = ("立即同步最新额度", "Refresh quotas now", "今すぐクォータを同期")
+        case .fullQuota: pair = ("满额", "Full", "満額")
+        case .noData: pair = ("无数据", "No data", "データなし")
+        case .waitSync: pair = ("等待同步", "Pending", "同期待ち")
+        case .shortWindow5h: pair = ("5h 窗口", "5h Window", "5時間枠")
+        case .longWindow7d: pair = ("7天窗口", "Weekly Window", "週間枠")
+        case .resetSuffix: pair = ("恢复", "Reset", "回復")
+        case .voucherBadge: pair = ("重置券", "Resets", "リセット券")
+        case .extraBalanceBadge: pair = ("余额", "Credits", "残高")
+        case .guideTitle: pair = ("如何添加到 macOS 桌面？", "Add Widget to macOS Desktop", "デスクトップへの追加方法")
+        case .guideDone: pair = ("知道了", "Got it", "閉じる")
+        case .guideStep1: pair = (
+            "1. 保持本应用在菜单栏运行（或开启「开机自启动」）。",
+            "1. Keep FuelRings running in the Menu Bar (or enable Launch at Login).",
+            "1. メニューバーでアプリを起動したままにします（自動起動を推奨）。"
+        )
+        case .guideStep2: pair = (
+            "2. 桌面空白处右键 → 「编辑小组件...」→ 搜索 FuelRings 拖到桌面。",
+            "2. Right-click desktop → Edit Widgets... → search FuelRings and drag it.",
+            "2. デスクトップを右クリック → 「ウィジェットを編集...」→ FuelRings を追加。"
+        )
+        case .agNotReady: pair = ("Antigravity 未就绪", "Antigravity Unavailable", "Antigravity 未接続")
+        case .codexNotReady: pair = ("OpenAI Codex 未就绪", "OpenAI Codex Unavailable", "OpenAI Codex 未接続")
+        case .claudeCodeNotReady: pair = ("Claude Code 未就绪", "Claude Code Unavailable", "Claude Code 未接続")
+        case .pickAgy: pair = ("选择 agy...", "Locate agy...", "agy を選択...")
+        case .styleSeparate: pair = ("独立环", "Individual", "個別リング")
+        case .styleConcentric: pair = ("同心双环", "Concentric", "二重リング")
+        case .saturationLabel: pair = ("饱和", "Sat", "彩度")
+        case .depthLabel: pair = ("深浅", "Tone", "明度")
+        case .themeSunsetPlum: pair = ("暮光玻璃", "Twilight Plum", "トワイライト")
+        case .themeWeatherSlate: pair = ("深蓝天气", "Weather Slate", "スレートブルー")
+        case .themeSoftCharcoal: pair = ("柔和石墨", "Soft Charcoal", "チャコール")
+        case .themeMidnightViolet: pair = ("极夜深紫", "Midnight Violet", "ミッドナイト")
+        case .themePineTeal: pair = ("松石青绿", "Pine Teal", "パインティール")
+        case .themeAmberDusk: pair = ("暖琥珀棕", "Amber Dusk", "アンバーダスク")
+        case .themeCustom: pair = ("自定义调色盘", "Custom Palette", "カスタム配色")
+        case .sectionGeneral: pair = ("常规", "General", "一般")
+        case .launchAtLogin: pair = ("开机自启动", "Launch at Login", "ログイン時に起動")
+        case .launchAtLoginDesc: pair = (
+            "登录 macOS 时自动启动同步服务",
+            "Start menu bar sync automatically on login",
+            "macOS ログイン時に同期サービスを自動起動"
+        )
+        case .launchAtLoginAppOnly: pair = (
+            "仅以 .app 形态运行时可用",
+            "Available when running as .app bundle",
+            ".app バンドル起動時のみ利用可能"
+        )
+        case .refreshFrequency: pair = ("自动刷新频率", "Refresh Interval", "自動更新間隔")
+        case .activityDebounceHint: pair = (
+            "检测到 Codex / Claude / Antigravity 活动后约 6 秒自动同步",
+            "Auto-syncs ~6s after Codex / Claude / Antigravity activity",
+            "Codex / Claude / Antigravity の操作約6秒後に自動同期"
+        )
+        case .sec30: pair = ("30秒", "30s", "30秒")
+        case .min1: pair = ("1分", "1m", "1分")
+        case .min3: pair = ("3分", "3m", "3分")
+        case .min5: pair = ("5分", "5m", "5分")
+        case .menuBarDisplay: pair = ("菜单栏显示", "Menu Bar Indicator", "メニューバー表示")
+        case .menuBarIconOnly: pair = ("仅图标", "Icon", "アイコン")
+        case .menuBarLowDot: pair = ("低额橙点", "Low Dot", "警告ドット")
+        case .languageLabel: pair = ("界面语言", "Language", "言語")
+        case .langSystem: pair = ("跟随系统", "Auto", "自動")
+        case .sectionProviders: pair = ("显示厂商", "Providers", "表示プロバイダー")
+        case .providersHint: pair = (
+            "关闭后桌面小组件将自动重排，至少保留 1 项",
+            "Desktop widgets reflow automatically; keep at least 1",
+            "オフにするとウィジェットを自動再配置（最低1つ有効）"
+        )
+        case .sectionAlerts: pair = ("额度提醒", "Notifications", "通知")
+        case .lowQuotaAlert: pair = ("低额度预警", "Low Quota Alert", "残量低下アラート")
+        case .lowQuotaAlertDesc: pair = (
+            "任一启用窗口跌破阈值时发送系统通知",
+            "Notify when any enabled window drops below threshold",
+            "有効な枠がしきい値を下回った時に通知"
+        )
+        case .belowPercent: pair = ("低于", "Under", "以下")
+        case .fullRecoveryAlert: pair = ("满血恢复提醒", "Full Recovery Alert", "満額回復通知")
+        case .fullRecoveryAlertDesc: pair = (
+            "窗口恢复至 100% 时及时提醒",
+            "Notify when a window refills to 100%",
+            "100% に回復したタイミングでお知らせ"
+        )
+        case .alertsFootnote: pair = (
+            "每个重置周期最多提醒一次，开启时申请系统通知权限",
+            "At most once per reset cycle; requests permission when enabled",
+            "各リセット周期につき1回のみ通知（オン時に権限を要求）"
+        )
+        case .sectionDataAndConfig: pair = ("数据源与本地配置", "Sources & Storage", "データソースと設定")
+        case .claudeSourceTitle: pair = ("Claude 数据源", "Claude Source", "Claude ソース")
+        case .claudeSourceAuto: pair = ("自动", "Auto", "自動")
+        case .claudeSourceAntigravity: pair = ("Antigravity", "Antigravity", "Antigravity")
+        case .claudeSourceClaudeCode: pair = ("Claude Code", "Claude Code", "Claude Code")
+        case .claudeSourceKeychainHint: pair = (
+            "首次选择 Claude Code 可能需要授权读取系统钥匙串凭证",
+            "May prompt once for macOS Keychain access (Claude Code-credentials)",
+            "初回はキーチェーン（Claude Code-credentials）の許可が必要です"
+        )
+        case .agyExecutableLabel: pair = ("Antigravity CLI (agy)", "Antigravity CLI (agy)", "Antigravity CLI (agy)")
+        case .agyAutoDetected: pair = ("自动探测:", "Detected:", "自動検出:")
+        case .agyNotFound: pair = ("未在 PATH 中检测到 agy", "agy not found in PATH", "PATH 内に agy が見つかりません")
+        case .changeButton: pair = ("更改...", "Browse...", "変更...")
+        case .resetButton: pair = ("重置", "Reset", "リセット")
+        case .demoMode: pair = ("演示模式", "Demo Mode", "デモモード")
+        case .demoModeDesc: pair = (
+            "使用示例数据预览桌面小组件",
+            "Preview widgets with sample quota data",
+            "サンプルデータでウィジェットをプレビュー"
+        )
+        case .configFolder: pair = ("配置目录", "Config Folder", "設定フォルダ")
+        case .openFolder: pair = ("打开目录", "Open", "開く")
+        case .desktopGuideSetting: pair = ("桌面添加指南", "Desktop Widget Guide", "デスクトップ追加ガイド")
+        case .desktopGuideSettingDesc: pair = (
+            "在概览页重新显示桌面添加步骤",
+            "Show setup steps again on Overview tab",
+            "概要タブに追加手順を再表示する"
+        )
+        case .viewButton: pair = ("查看", "Show", "表示")
+        case .watcherActive: pair = ("实时活动监听已开启", "Live Activity Watcher On", "リアルタイム監視中")
+        case .alertLowTitle: pair = ("AI 额度偏低", "Low AI Quota", "AI クォータ残量低下")
+        case .alertLowBodyPrefix: pair = ("仅剩", "remaining:", "残り")
+        case .alertLowResetPrefix: pair = ("预计", "resets", "回復予定")
+        case .alertFullTitle: pair = ("AI 额度已满血恢复", "AI Quota Restored", "AI クォータ回復完了")
+        case .alertFullBodySuffix: pair = ("已恢复至 100%", "refilled to 100%", "が 100% に回復しました")
+        case .previewMediumTooltip: pair = ("中号卡片预览", "Medium widget preview", "中サイズプレビュー")
+        case .previewSmallTooltip: pair = ("小号卡片预览", "Small widget preview", "小サイズプレビュー")
+        case .smallWidgetCaption: pair = ("小号双环 · 155×155", "Small Rings · 155×155", "小サイズ · 155×155")
+        case .smallWidgetEditTip: pair = (
+            "桌面右键「编辑小组件」可独立切换厂商",
+            "Right-click desktop widget to pick provider",
+            "デスクトップで右クリックして切替可能"
+        )
+        case .dataSourceLabel: pair = ("数据源", "Source", "データソース")
+        case .connectedStatus: pair = ("已连接", "Connected", "接続済み")
+        case .useClaudeCode: pair = ("改用 Claude Code", "Use Claude Code", "Claude Code を使用")
+        case .pickAgyPanelTitle: pair = (
+            "选择 Antigravity CLI (agy) 可执行文件",
+            "Choose Antigravity CLI (agy) Executable",
+            "Antigravity CLI (agy) を選択"
+        )
+        case .launchAtLoginErrorTitle: pair = (
+            "无法更新开机自启动设置",
+            "Unable to Update Launch at Login",
+            "自動起動の設定を更新できません"
+        )
+        }
+        return pick(pair.0, pair.1, pair.2, for: language)
+    }
+
+    public static func voucherText(count: Int, language: ResolvedLanguage) -> String {
+        switch language {
+        case .zhHans: return "重置券 \(count) 张"
+        case .en: return "\(count) Resets"
+        case .ja: return "リセット券 \(count)"
+        }
+    }
+
+    public static func lowThresholdPill(percent: Int, language: ResolvedLanguage) -> String {
+        switch language {
+        case .zhHans: return "低于 \(percent)%"
+        case .en: return "< \(percent)%"
+        case .ja: return "\(percent)%以下"
+        }
+    }
+
+    public static func localizedSubtitleOverride(_ raw: String, language: ResolvedLanguage) -> String {
+        switch raw {
+        case "满额": return string(.fullQuota, language: language)
+        case "无数据": return string(.noData, language: language)
+        case "待同步": return string(.waitSync, language: language)
+        case "未配置": return pick("未配置", "Not Set", "未設定", for: language)
+        case "离线": return pick("离线", "Offline", "オフライン", for: language)
+        case "已过期": return pick("已过期", "Expired", "期限切れ", for: language)
+        case "读取失败": return pick("读取失败", "Read Error", "読込失敗", for: language)
+        case "网络异常": return pick("网络异常", "Net Error", "通信エラー", for: language)
+        case "格式错误": return pick("格式错误", "Bad Format", "形式エラー", for: language)
+        case "同步失败": return pick("同步失败", "Sync Error", "同期失敗", for: language)
+        default: return raw
+        }
+    }
+
+    public static func localizedDiagnosticMessage(_ raw: String, language: ResolvedLanguage) -> String {
+        guard language != .zhHans else { return raw }
+
+        if raw.hasPrefix("未检测到 agy 或 ") {
+            let path = String(raw.dropFirst("未检测到 agy 或 ".count))
+            return pick("未检测到 agy 或 \(path)", "agy CLI or \(path) not found", "agy または \(path) が見つかりません", for: language)
+        }
+        if raw.hasPrefix("未找到 ") {
+            let path = String(raw.dropFirst("未找到 ".count))
+            return pick("未找到 \(path)", "Not found: \(path)", "\(path) が見つかりません", for: language)
+        }
+        if raw == "未登录 Claude Code，请运行 claude login" {
+            return pick(raw, "Not signed in to Claude Code. Run claude login", "Claude Code 未ログインです（claude login を実行）", for: language)
+        }
+        if raw.hasPrefix("凭证过期 (") && raw.hasSuffix("，请运行 codex login") {
+            let codePart = raw
+                .replacingOccurrences(of: "凭证过期 (", with: "")
+                .replacingOccurrences(of: ")，请运行 codex login", with: "")
+            return pick(raw, "Session expired (\(codePart)). Run codex login", "認証切れ（\(codePart)）: codex login を実行", for: language)
+        }
+        if raw.hasPrefix("凭证过期 (") && raw.hasSuffix("，请运行 claude login") {
+            let codePart = raw
+                .replacingOccurrences(of: "凭证过期 (", with: "")
+                .replacingOccurrences(of: ")，请运行 claude login", with: "")
+            return pick(raw, "Session expired (\(codePart)). Run claude login", "認証切れ（\(codePart)）: claude login を実行", for: language)
+        }
+        if raw == "OAuth Token 已过期，请重新登录" {
+            return pick(raw, "OAuth token expired. Please sign in again", "OAuth トークンの期限切れです。再ログインしてください", for: language)
+        }
+        if raw == "无效网络响应" {
+            return pick(raw, "Invalid network response", "無効なネットワーク応答", for: language)
+        }
+        if raw == "自定义 JSON 解析失败" {
+            return pick(raw, "Failed to parse custom JSON", "カスタム JSON の解析に失敗", for: language)
+        }
+        if raw == "agy /usage 返回格式无法解析" {
+            return pick(raw, "Unrecognized agy /usage output format", "agy /usage の出力形式を解析できません", for: language)
+        }
+        return raw
+    }
+}

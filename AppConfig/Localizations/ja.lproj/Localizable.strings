@@ -1,0 +1,13 @@
+"AI Quota · Single Ring" = "AI クォータ · 二重リング";
+"Concentric 5h & weekly ring for one AI provider. Defaults to your active provider; right-click to pin." = "1プロバイダーの5時間/週間二重リング。自動で有効なAIを表示し、右クリックで固定可能";
+"AI Quota" = "AI クォータ";
+"Adaptive 1–3 provider quota card with Individual and Concentric ring styles." = "1〜3社に自動対応し、個別リング/二重リングや配色を切り替え可能";
+"Refresh AI Quotas" = "AI クォータを更新";
+"Trigger FuelRings to sync live quotas immediately." = "FuelRings に最新のクォータを今すぐ同期させます";
+"AI Provider" = "AI プロバイダー";
+"Auto (Active)" = "自動（有効なAI）";
+"Claude" = "Claude";
+"Gemini" = "Gemini";
+"Codex" = "Codex";
+"Select Provider" = "プロバイダー選択";
+"Choose which AI provider this small widget displays." = "このウィジェットに表示する AI プロバイダーを選択します";

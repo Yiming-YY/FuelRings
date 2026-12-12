@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+dist/
+FuelRings.xcodeproj/
+.DS_Store
+*.xcarchive
+*.xcuserdatad

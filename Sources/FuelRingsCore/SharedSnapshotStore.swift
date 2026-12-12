@@ -1,0 +1,113 @@
+import Foundation
+
+public enum SharedSnapshotStore {
+    public static let fileName = "snapshot.json"
+    public static let triggerFileName = "refresh.trigger"
+    public static let smallPageFileName = "small_page.txt"
+    public static let fallbackAppGroupID = "com.fuelrings.shared"
+
+    public static var appGroupID: String {
+        if let envID = ProcessInfo.processInfo.environment["FUELRINGS_APP_GROUP_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !envID.isEmpty {
+            return envID
+        }
+        if let plistID = Bundle.main.object(forInfoDictionaryKey: "FuelRingsAppGroupID") as? String {
+            let trimmed = plistID.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && !trimmed.contains("$(") {
+                return trimmed
+            }
+        }
+        return fallbackAppGroupID
+    }
+
+    public static func containerDirectoryURL(fileManager: FileManager = .default) -> URL {
+        let groupID = appGroupID
+        if let groupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+            return groupURL
+        }
+        return fileManager.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Group Containers", isDirectory: true)
+            .appendingPathComponent(groupID, isDirectory: true)
+    }
+
+    public static func snapshotFileURL(directoryURL: URL? = nil) -> URL {
+        let dir = directoryURL ?? containerDirectoryURL()
+        return dir.appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    public static func triggerFileURL(directoryURL: URL? = nil) -> URL {
+        let dir = directoryURL ?? containerDirectoryURL()
+        return dir.appendingPathComponent(triggerFileName, isDirectory: false)
+    }
+
+    public static func writeRefreshTrigger(directoryURL: URL? = nil, now: Date = Date()) throws {
+        let dir = directoryURL ?? containerDirectoryURL()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let formatter = ISO8601DateFormatter()
+        let content = formatter.string(from: now)
+        try Data(content.utf8).write(to: triggerFileURL(directoryURL: dir), options: .atomic)
+    }
+
+    public static func snapshotModificationDate(directoryURL: URL? = nil) -> Date? {
+        let fileURL = snapshotFileURL(directoryURL: directoryURL)
+        let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+        return attrs?[.modificationDate] as? Date
+    }
+
+    public static func save(_ snapshot: QuotaSnapshot, directoryURL: URL? = nil) throws {
+        let dir = directoryURL ?? containerDirectoryURL()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(snapshot)
+
+        let targetURL = snapshotFileURL(directoryURL: dir)
+        try data.write(to: targetURL, options: .atomic)
+    }
+
+    public static func smallPageFileURL(directoryURL: URL? = nil) -> URL {
+        let dir = directoryURL ?? containerDirectoryURL()
+        return dir.appendingPathComponent(smallPageFileName, isDirectory: false)
+    }
+
+    public static func loadSmallWidgetPageIndex(directoryURL: URL? = nil) -> Int {
+        let url = smallPageFileURL(directoryURL: directoryURL)
+        guard let raw = try? String(contentsOf: url, encoding: .utf8),
+              let value = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return 0
+        }
+        return max(value, 0)
+    }
+
+    public static func saveSmallWidgetPageIndex(_ index: Int, directoryURL: URL? = nil) throws {
+        let dir = directoryURL ?? containerDirectoryURL()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let normalized = max(index, 0)
+        try Data("\(normalized)".utf8).write(to: smallPageFileURL(directoryURL: dir), options: .atomic)
+    }
+
+    @discardableResult
+    public static func stepSmallWidgetPageIndex(
+        delta: Int,
+        totalCount: Int,
+        directoryURL: URL? = nil
+    ) -> Int {
+        let count = max(totalCount, 1)
+        let current = loadSmallWidgetPageIndex(directoryURL: directoryURL) % count
+        let next = ((current + delta) % count + count) % count
+        try? saveSmallWidgetPageIndex(next, directoryURL: directoryURL)
+        return next
+    }
+
+    public static func load(directoryURL: URL? = nil) -> QuotaSnapshot? {
+        let fileURL = snapshotFileURL(directoryURL: directoryURL)
+        guard let data = try? Data(contentsOf: fileURL) else {
+            return nil
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(QuotaSnapshot.self, from: data)
+    }
+}
