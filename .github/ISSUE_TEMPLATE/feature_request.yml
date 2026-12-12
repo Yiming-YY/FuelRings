@@ -1,0 +1,23 @@
+name: Feature Request
+description: Suggest an improvement, visual tweak, or new AI provider for FuelRings.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Widget Aesthetics / Layout
+        - AI Provider Integration
+        - Menu Bar Popover & Settings
+        - Localization / Docs
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What would you like to see?
+      description: Describe the feature or visual refinement you have in mind.
+    validations:
+      required: true

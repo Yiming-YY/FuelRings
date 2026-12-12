@@ -734,4 +734,23 @@ final class FuelRingsCoreTests: XCTestCase {
         XCTAssertEqual(L10n.localizedSubtitleOverride("同步失败", language: .en), "Sync Error")
         XCTAssertEqual(L10n.localizedSubtitleOverride("同步失败", language: .ja), "同期失敗")
     }
+
+    func testBackgroundModeDefaultsLegacyCompatibilityAndDiffing() throws {
+        // Brand-new default settings use .auto background mode.
+        let fresh = WidgetSettings()
+        XCTAssertEqual(fresh.backgroundMode, .auto)
+
+        // Legacy JSON without backgroundMode falls back to .custom to preserve prior user gradients.
+        let legacyJSON = Data(#"{"theme":"sunsetPlum"}"#.utf8)
+        let decodedLegacy = try JSONDecoder().decode(WidgetSettings.self, from: legacyJSON)
+        XCTAssertEqual(decodedLegacy.backgroundMode, .custom)
+
+        var updatedSettings = fresh
+        updatedSettings.backgroundMode = .light
+        let snapAuto = DemoData.snapshot(backgroundMode: .auto)
+        let snapLight = snapAuto.applyingDisplaySettings(updatedSettings)
+        XCTAssertEqual(snapLight.backgroundMode, .light)
+        XCTAssertTrue(snapLight.hasMeaningfulChange(comparedTo: snapAuto))
+        XCTAssertFalse(snapLight.hasMeaningfulChange(comparedTo: snapLight))
+    }
 }

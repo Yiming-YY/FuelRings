@@ -42,6 +42,8 @@ private func runSnapshotCLI() async -> Int32 {
     var ringStyleOverride: RingDisplayStyle?
     var categoriesOverride: [RingCategory]?
     var languageOverride: AppLanguage?
+    var backgroundModeOverride: WidgetBackgroundMode?
+    var systemSchemeOverride: ColorScheme = .dark
     var previewSize: PopoverPreviewSize = .medium
     var smallPageIndex: Int = 0
     var writeShared = false
@@ -148,6 +150,26 @@ private func runSnapshotCLI() async -> Int32 {
                 }
                 idx += 1
             }
+        case "--bg":
+            if idx + 1 < args.count {
+                switch args[idx + 1].lowercased() {
+                case "auto": backgroundModeOverride = .auto
+                case "light": backgroundModeOverride = .light
+                case "dark": backgroundModeOverride = .dark
+                case "custom": backgroundModeOverride = .custom
+                default: break
+                }
+                idx += 1
+            }
+        case "--system-scheme":
+            if idx + 1 < args.count {
+                switch args[idx + 1].lowercased() {
+                case "light": systemSchemeOverride = .light
+                case "dark": systemSchemeOverride = .dark
+                default: break
+                }
+                idx += 1
+            }
         case "--page":
             if idx + 1 < args.count, let val = Int(args[idx + 1]) {
                 smallPageIndex = max(val, 0)
@@ -175,6 +197,11 @@ private func runSnapshotCLI() async -> Int32 {
     }
     if let languageOverride {
         settings.language = languageOverride
+    }
+    if let backgroundModeOverride {
+        settings.backgroundMode = backgroundModeOverride
+    } else if customHex != nil || args.contains("--theme") {
+        settings.backgroundMode = .custom
     }
 
     let aggregator = QuotaAggregator()
@@ -207,7 +234,8 @@ private func runSnapshotCLI() async -> Int32 {
             launchAtLoginEnabled: true,
             canToggleLaunchAtLogin: true,
             resolvedAgyPath: "/usr/local/bin/agy",
-            previewSize: previewSize
+            previewSize: previewSize,
+            previewSystemColorScheme: systemSchemeOverride
         )
         let popoverCard = QuotaMenuPopoverView(
             model: model,
@@ -260,7 +288,8 @@ private func runSnapshotCLI() async -> Int32 {
                     snapshot: snapshot,
                     category: targetCategory,
                     now: snapshot.fetchedAt,
-                    isDemo: settings.demoMode
+                    isDemo: settings.demoMode,
+                    systemColorSchemeOverride: systemSchemeOverride
                 )
             )
         } else {
@@ -269,26 +298,47 @@ private func runSnapshotCLI() async -> Int32 {
                     snapshot: snapshot,
                     now: snapshot.fetchedAt,
                     layout: layout,
-                    isDemo: settings.demoMode
+                    isDemo: settings.demoMode,
+                    systemColorSchemeOverride: systemSchemeOverride
                 )
             )
         }
 
+        let isLightCard = WidgetSurfaceAppearance.resolve(
+            mode: snapshot.backgroundMode,
+            systemColorScheme: systemSchemeOverride,
+            customColor: snapshot.resolvedThemeColor
+        ).isLightSurface
+
         let cardView = cardContent
             .frame(width: size.width, height: size.height)
-            .background(QuotaWidgetThemeBackground(color: snapshot.resolvedThemeColor))
+            .background(
+                QuotaWidgetThemeBackground(
+                    mode: snapshot.backgroundMode,
+                    customColor: snapshot.resolvedThemeColor,
+                    systemColorScheme: systemSchemeOverride
+                )
+            )
             .containerShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: Color.black.opacity(0.32), radius: 14, x: 0, y: 6)
-            .environment(\.colorScheme, .dark)
+            .shadow(color: Color.black.opacity(isLightCard ? 0.14 : 0.32), radius: 14, x: 0, y: 6)
+            .environment(\.colorScheme, systemSchemeOverride)
+
+        let backdropColors: [Color] = isLightCard
+            ? [
+                Color(red: 0.90, green: 0.93, blue: 0.97),
+                Color(red: 0.85, green: 0.89, blue: 0.95),
+                Color(red: 0.82, green: 0.86, blue: 0.93)
+            ]
+            : [
+                Color(red: 0.18, green: 0.24, blue: 0.34),
+                Color(red: 0.26, green: 0.20, blue: 0.32),
+                Color(red: 0.12, green: 0.16, blue: 0.24)
+            ]
 
         let preview = ZStack {
             LinearGradient(
-                colors: [
-                    Color(red: 0.18, green: 0.24, blue: 0.34),
-                    Color(red: 0.26, green: 0.20, blue: 0.32),
-                    Color(red: 0.12, green: 0.16, blue: 0.24)
-                ],
+                colors: backdropColors,
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

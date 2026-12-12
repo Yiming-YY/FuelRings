@@ -20,9 +20,19 @@
 
 ## 主要功能
 
-- 原生 macOS 小组件。小号显示一家厂商，中号自动适配一到三家。可切换独立环和同心双环，同心双环外圈表示周窗口，内圈表示五小时窗口。
-- 菜单栏弹窗显示精确到本地时间的重置时刻、Codex 套餐与重置券数量，支持配色调整和可选的低额度、额度恢复通知。
-- 首次启动自动发现已配置的厂商。界面可跟随系统，也可手动选择简体中文、英语或日语。
+- **Apple 健身圆环质感额度环**：原生 Small / Medium 桌面小组件，单厂商或多厂商自动适配，可切换独立环与同心双环（外圈 7 天周窗口，内圈 5 小时窗口）。
+- **自动 / 浅色 / 深色 / 自定义四种背景模式**：支持自动跟随 macOS 深浅色外观、苹果日历风格纯白卡片、经典深色卡片，以及圆环色盘与预设色调 DIY。
+- **菜单栏弹窗与快捷反馈**：展示精确到本地时刻的恢复时间、Codex 套餐与重置券数量、低额度与恢复通知，并在 **设置** 底部内置 GitHub Issue Bug 反馈与功能建议入口。
+- **零配置自动发现与三语界面**：首次启动自动探测已配置的 AI 工具，界面支持跟随系统或手动切换简体中文、英语和日语。
+
+<p align="center">
+  <img src="docs/assets/widget-light-concentric.png" width="380" alt="浅色模式同心双环桌面小组件" />
+  <img src="docs/assets/widget-grid.png" width="380" alt="深色模式独立环桌面小组件" />
+</p>
+<p align="center">
+  <img src="docs/assets/widget-single.png" width="380" alt="单厂商中号小组件与 Codex 重置券标识" />
+  <img src="docs/assets/palette-picker.png" width="300" alt="外观页支持圆环样式、背景模式切换与色盘自定义" />
+</p>
 
 ## 从源码构建
 
@@ -65,7 +75,8 @@ FuelRings 不收集遥测，也不使用代理服务器。额度请求直接发�
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
-swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang zh --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-zh.png
+swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang zh --bg light --ring-style concentric --snapshot /tmp/fuelrings-light.png
+swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang zh --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-zh.png
 ```
 
 本项目使用 [MIT 许可证](LICENSE)。

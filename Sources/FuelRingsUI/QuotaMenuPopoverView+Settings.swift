@@ -375,6 +375,62 @@ extension QuotaMenuPopoverView {
 
             Divider().overlay(Color.white.opacity(0.08))
 
+            VStack(alignment: .leading, spacing: 7) {
+                Text(L10n.string(.feedbackTitle, language: language))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.90))
+
+                Text(L10n.string(.feedbackDesc, language: language))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.white.opacity(0.68))
+
+                HStack(spacing: 6) {
+                    Button {
+                        if let url = URL(string: "https://github.com/Yiming-YY/FuelRings/issues/new?template=bug_report.yml") {
+                            actions.onOpenFeedbackURL(url)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "ladybug.fill")
+                                .font(.system(size: 10))
+                            Text(L10n.string(.reportBugButton, language: language))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(Color.white.opacity(0.90))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5.5)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        if let url = URL(string: "https://github.com/Yiming-YY/FuelRings/issues/new?template=feature_request.yml") {
+                            actions.onOpenFeedbackURL(url)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "lightbulb.fill")
+                                .font(.system(size: 10))
+                            Text(L10n.string(.suggestFeatureButton, language: language))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(Color.white.opacity(0.90))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5.5)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Divider().overlay(Color.white.opacity(0.08))
+
             HStack(spacing: 7) {
                 Circle()
                     .fill(Color(red: 0.17, green: 0.89, blue: 0.64))
@@ -397,7 +453,7 @@ extension QuotaMenuPopoverView {
     }
 
     private var appVersionBadgeText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.2"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.8.0"
         return "FuelRings v\(version)"
     }
 

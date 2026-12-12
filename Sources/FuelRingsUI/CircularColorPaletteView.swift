@@ -188,8 +188,11 @@ public struct HollowRingPaletteSectionView: View {
 
     public var body: some View {
         let color = activeColor
+        let isCompact = ringDiameter <= 112
+        let presetSize: CGFloat = isCompact ? 22 : 25
+        let presetOuter: CGFloat = isCompact ? 26 : 30
 
-        VStack(spacing: 8) {
+        VStack(spacing: isCompact ? 5.5 : 8) {
             HollowHueRingView(
                 color: Binding(
                     get: { color },
@@ -206,12 +209,12 @@ public struct HollowRingPaletteSectionView: View {
                 onChanged(true)
             }
 
-            VStack(spacing: 6) {
+            VStack(spacing: isCompact ? 4 : 6) {
                 // Saturation slider
                 HStack(spacing: 10) {
                     Text(L10n.string(.saturationLabel, language: language))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.68))
+                        .foregroundStyle(Color.white.opacity(0.72))
                         .frame(width: 32, alignment: .leading)
 
                     CircularRangeSliderView(
@@ -239,7 +242,7 @@ public struct HollowRingPaletteSectionView: View {
                 HStack(spacing: 10) {
                     Text(L10n.string(.depthLabel, language: language))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.68))
+                        .foregroundStyle(Color.white.opacity(0.72))
                         .frame(width: 32, alignment: .leading)
 
                     CircularRangeSliderView(
@@ -266,7 +269,7 @@ public struct HollowRingPaletteSectionView: View {
             .padding(.horizontal, 4)
 
             // 6 Circular preset swatches
-            HStack(spacing: 14) {
+            HStack(spacing: isCompact ? 12 : 14) {
                 ForEach(WidgetTheme.presets, id: \.self) { preset in
                     let isSelected = (theme == preset)
                     Button {
@@ -290,16 +293,16 @@ public struct HollowRingPaletteSectionView: View {
                                         endPoint: .bottomTrailing
                                     )
                                 )
-                                .frame(width: 25, height: 25)
+                                .frame(width: presetSize, height: presetSize)
 
                             Circle()
                                 .strokeBorder(
                                     isSelected ? Color.white : Color.white.opacity(0.22),
-                                    lineWidth: isSelected ? 2.5 : 1
+                                    lineWidth: isSelected ? 2.2 : 1
                                 )
-                                .frame(width: isSelected ? 30 : 25, height: isSelected ? 30 : 25)
+                                .frame(width: isSelected ? presetOuter : presetSize, height: isSelected ? presetOuter : presetSize)
                         }
-                        .frame(width: 30, height: 30)
+                        .frame(width: presetOuter, height: presetOuter)
                         .contentShape(Circle())
                     }
                     .buttonStyle(.plain)

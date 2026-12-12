@@ -5,11 +5,13 @@ import WidgetKit
 #endif
 
 public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
+    @Environment(\.colorScheme) private var envColorScheme
     public let snapshot: QuotaSnapshot
     public let category: RingCategory
     public let now: Date
     public let isDemo: Bool
     public let isAccentedMode: Bool
+    public let systemColorSchemeOverride: ColorScheme?
     private let headerTrailingAccessory: HeaderAccessory
 
     public init(
@@ -18,6 +20,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
         now: Date,
         isDemo: Bool = false,
         isAccentedMode: Bool = false,
+        systemColorSchemeOverride: ColorScheme? = nil,
         @ViewBuilder headerTrailingAccessory: () -> HeaderAccessory
     ) {
         self.snapshot = snapshot
@@ -25,18 +28,31 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
         self.now = now
         self.isDemo = isDemo
         self.isAccentedMode = isAccentedMode
+        self.systemColorSchemeOverride = systemColorSchemeOverride
         self.headerTrailingAccessory = headerTrailingAccessory()
     }
 
     public var body: some View {
         let lang = snapshot.language.resolved()
-        let themeColor = snapshot.resolvedThemeColor
+        let surface = WidgetSurfaceAppearance.resolve(
+            mode: snapshot.backgroundMode,
+            systemColorScheme: systemColorSchemeOverride ?? envColorScheme,
+            customColor: snapshot.resolvedThemeColor
+        )
+        let isLight = surface.isLightSurface
+        let themeColor = surface.themeColor
         let shortReading = snapshot.reading(for: category.shortWindowID)
         let longReading = snapshot.reading(for: category.longWindowID)
 
-        let titleColor = isAccentedMode ? Color.primary.opacity(0.68) : Color.white.opacity(0.76)
-        let badgeColor = isAccentedMode ? Color.primary.opacity(0.75) : Color.white.opacity(0.84)
-        let badgeBg = isAccentedMode ? Color.primary.opacity(0.14) : Color.white.opacity(0.16)
+        let titleColor = isAccentedMode
+            ? Color.primary.opacity(0.68)
+            : (isLight ? Color(red: 0.36, green: 0.36, blue: 0.39) : Color.white.opacity(0.76))
+        let badgeColor = isAccentedMode
+            ? Color.primary.opacity(0.75)
+            : (isLight ? Color(red: 0.25, green: 0.25, blue: 0.28) : Color.white.opacity(0.84))
+        let badgeBg = isAccentedMode
+            ? Color.primary.opacity(0.14)
+            : (isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.16))
 
         VStack(spacing: 4) {
             HStack(spacing: 4) {
@@ -69,6 +85,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
                 now: now,
                 layout: .small,
                 themeColor: themeColor,
+                surface: surface,
                 isAccentedMode: isAccentedMode,
                 language: lang
             )
@@ -76,7 +93,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 11)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -87,32 +104,50 @@ public extension QuotaSmallWidgetCanvasView where HeaderAccessory == QuotaWidget
         category: RingCategory,
         now: Date,
         isDemo: Bool = false,
-        isAccentedMode: Bool = false
+        isAccentedMode: Bool = false,
+        systemColorSchemeOverride: ColorScheme? = nil
     ) {
         self.init(
             snapshot: snapshot,
             category: category,
             now: now,
             isDemo: isDemo,
-            isAccentedMode: isAccentedMode
+            isAccentedMode: isAccentedMode,
+            systemColorSchemeOverride: systemColorSchemeOverride
         ) {
-            QuotaWidgetCompactTimeLabel(snapshot: snapshot, isAccentedMode: isAccentedMode)
+            QuotaWidgetCompactTimeLabel(
+                snapshot: snapshot,
+                isAccentedMode: isAccentedMode,
+                systemColorSchemeOverride: systemColorSchemeOverride
+            )
         }
     }
 }
 
 public struct QuotaWidgetCompactTimeLabel: View {
+    @Environment(\.colorScheme) private var envColorScheme
     public let snapshot: QuotaSnapshot
     public let isAccentedMode: Bool
+    public let systemColorSchemeOverride: ColorScheme?
 
-    public init(snapshot: QuotaSnapshot, isAccentedMode: Bool = false) {
+    public init(
+        snapshot: QuotaSnapshot,
+        isAccentedMode: Bool = false,
+        systemColorSchemeOverride: ColorScheme? = nil
+    ) {
         self.snapshot = snapshot
         self.isAccentedMode = isAccentedMode
+        self.systemColorSchemeOverride = systemColorSchemeOverride
     }
 
     public var body: some View {
         let time = widgetSyncTimeFormatter.string(from: snapshot.fetchedAt)
         let language = snapshot.language.resolved()
+        let isLight = WidgetSurfaceAppearance.resolve(
+            mode: snapshot.backgroundMode,
+            systemColorScheme: systemColorSchemeOverride ?? envColorScheme,
+            customColor: snapshot.resolvedThemeColor
+        ).isLightSurface
 
         return HStack(spacing: 3) {
             Image(systemName: "clock.arrow.circlepath")
@@ -123,7 +158,11 @@ public struct QuotaWidgetCompactTimeLabel: View {
         .fixedSize()
         .font(.system(size: 9, weight: .regular))
         .monospacedDigit()
-        .foregroundStyle(isAccentedMode ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.70)))
+        .foregroundStyle(
+            isAccentedMode
+                ? AnyShapeStyle(.secondary)
+                : AnyShapeStyle(isLight ? Color(red: 0.43, green: 0.43, blue: 0.46) : Color.white.opacity(0.70))
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(L10n.string(.lastSync, language: language)) \(time)")
     }

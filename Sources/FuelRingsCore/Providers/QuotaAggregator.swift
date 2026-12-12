@@ -51,6 +51,7 @@ public actor QuotaAggregator {
             return DemoData.snapshot(
                 now: now,
                 theme: settings.theme,
+                backgroundMode: settings.backgroundMode,
                 customColor: settings.customColor,
                 ringStyle: settings.ringStyle,
                 visibleCategories: effectiveCategories,
@@ -127,6 +128,7 @@ public actor QuotaAggregator {
             diagnostics: diagnostics,
             fetchedAt: now,
             theme: settings.theme,
+            backgroundMode: settings.backgroundMode,
             customColor: settings.customColor,
             ringStyle: settings.ringStyle,
             visibleCategories: effectiveCategories,

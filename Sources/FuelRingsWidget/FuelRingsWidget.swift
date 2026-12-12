@@ -137,7 +137,8 @@ private struct InteractiveSyncHeaderButton: View {
                     QuotaWidgetDefaultSyncLabel(
                         text: FuelRingsWidgetCanvasView<InteractiveSyncHeaderButton>.syncText(for: snapshot),
                         compact: compact,
-                        isAccentedMode: isAccentedMode
+                        isAccentedMode: isAccentedMode,
+                        backgroundMode: snapshot.backgroundMode
                     )
                 }
             }
@@ -150,11 +151,16 @@ private struct InteractiveSyncHeaderButton: View {
 
 private struct AdaptiveWidgetContainerBackground: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
-    let color: ThemeColor
+    @Environment(\.colorScheme) private var colorScheme
+    let snapshot: QuotaSnapshot
 
     var body: some View {
         if renderingMode == .fullColor {
-            QuotaWidgetThemeBackground(color: color)
+            QuotaWidgetThemeBackground(
+                mode: snapshot.backgroundMode,
+                customColor: snapshot.resolvedThemeColor,
+                systemColorScheme: colorScheme
+            )
         } else {
             Color.clear
         }
@@ -215,7 +221,7 @@ struct FuelRingsSmallWidget: Widget {
         ) { entry in
             FuelRingsSmallWidgetEntryView(entry: entry)
                 .containerBackground(for: .widget) {
-                    AdaptiveWidgetContainerBackground(color: entry.snapshot.resolvedThemeColor)
+                    AdaptiveWidgetContainerBackground(snapshot: entry.snapshot)
                 }
         }
         .configurationDisplayName("AI Quota · Single Ring")
@@ -233,7 +239,7 @@ struct FuelRingsGridWidget: Widget {
         StaticConfiguration(kind: kind, provider: QuotaTimelineProvider()) { entry in
             FuelRingsGridWidgetEntryView(entry: entry)
                 .containerBackground(for: .widget) {
-                    AdaptiveWidgetContainerBackground(color: entry.snapshot.resolvedThemeColor)
+                    AdaptiveWidgetContainerBackground(snapshot: entry.snapshot)
                 }
         }
         .configurationDisplayName("AI Quota")

@@ -1,7 +1,16 @@
+import AppKit
 import FuelRingsCore
 import SwiftUI
 
 extension QuotaMenuPopoverView {
+    private var resolvedSystemColorScheme: ColorScheme {
+        if let override = model.previewSystemColorScheme {
+            return override
+        }
+        let appearance = NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()
+        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? .light : .dark
+    }
+
     private var resolvedSmallPreviewCategory: RingCategory {
         if let selected = model.smallPreviewCategory, activeEnabledCategories.contains(selected) {
             return selected
@@ -15,6 +24,7 @@ extension QuotaMenuPopoverView {
             diagnostics: model.snapshot.diagnostics,
             fetchedAt: model.snapshot.fetchedAt,
             theme: model.settings.theme,
+            backgroundMode: model.settings.backgroundMode,
             customColor: model.settings.customColor,
             ringStyle: model.settings.ringStyle,
             visibleCategories: activeEnabledCategories,
@@ -25,6 +35,7 @@ extension QuotaMenuPopoverView {
 
     func widgetPreviewStage(language: ResolvedLanguage) -> some View {
         let snap = previewSnapshot
+        let sysScheme = resolvedSystemColorScheme
 
         return ZStack {
             if model.previewSize == .medium {
@@ -32,21 +43,32 @@ extension QuotaMenuPopoverView {
                     snapshot: snap,
                     now: Date(),
                     layout: .gridMedium,
-                    isDemo: model.settings.demoMode
+                    isDemo: model.settings.demoMode,
+                    systemColorSchemeOverride: sysScheme
                 )
                 .frame(width: 329, height: 155)
-                .background(QuotaWidgetThemeBackground(color: snap.resolvedThemeColor))
+                .background(
+                    QuotaWidgetThemeBackground(
+                        mode: snap.backgroundMode,
+                        customColor: snap.resolvedThemeColor,
+                        systemColorScheme: sysScheme
+                    )
+                )
                 .containerShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .shadow(color: Color.black.opacity(0.32), radius: 10, x: 0, y: 4)
             } else {
-                smallWidgetPreviewRow(snapshot: snap, language: language)
+                smallWidgetPreviewRow(snapshot: snap, systemColorScheme: sysScheme, language: language)
             }
         }
         .frame(width: 329, height: 155)
     }
 
-    private func smallWidgetPreviewRow(snapshot snap: QuotaSnapshot, language: ResolvedLanguage) -> some View {
+    private func smallWidgetPreviewRow(
+        snapshot snap: QuotaSnapshot,
+        systemColorScheme: ColorScheme,
+        language: ResolvedLanguage
+    ) -> some View {
         let selectedCategory = resolvedSmallPreviewCategory
 
         return HStack(spacing: 12) {
@@ -54,10 +76,17 @@ extension QuotaMenuPopoverView {
                 snapshot: snap,
                 category: selectedCategory,
                 now: Date(),
-                isDemo: model.settings.demoMode
+                isDemo: model.settings.demoMode,
+                systemColorSchemeOverride: systemColorScheme
             )
             .frame(width: 155, height: 155)
-            .background(QuotaWidgetThemeBackground(color: snap.resolvedThemeColor))
+            .background(
+                QuotaWidgetThemeBackground(
+                    mode: snap.backgroundMode,
+                    customColor: snap.resolvedThemeColor,
+                    systemColorScheme: systemColorScheme
+                )
+            )
             .containerShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .shadow(color: Color.black.opacity(0.32), radius: 10, x: 0, y: 4)

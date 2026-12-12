@@ -15,6 +15,7 @@ public struct WidgetRingView: View {
     public let now: Date
     public let style: RingVisualStyle
     public let themeColor: ThemeColor
+    public let surface: WidgetSurfaceAppearance
     public let isAccentedMode: Bool
     public let language: ResolvedLanguage
 
@@ -23,6 +24,7 @@ public struct WidgetRingView: View {
         now: Date,
         style: RingVisualStyle,
         themeColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
+        surface: WidgetSurfaceAppearance? = nil,
         isAccentedMode: Bool = false,
         language: ResolvedLanguage = .zhHans
     ) {
@@ -30,6 +32,7 @@ public struct WidgetRingView: View {
         self.now = now
         self.style = style
         self.themeColor = themeColor
+        self.surface = surface ?? .custom(themeColor)
         self.isAccentedMode = isAccentedMode
         self.language = language
     }
@@ -38,32 +41,32 @@ public struct WidgetRingView: View {
         switch style {
         case .gridMedium:
             horizontalCell(
-                ringSize: 34,
-                strokeWidth: 4.0,
-                iconSize: 13.5,
-                percentFontSize: 13,
-                titleFontSize: 9.5,
-                subtitleFontSize: 8.5,
-                spacing: 7
+                ringSize: 40.0,
+                strokeWidth: 6.6,
+                iconSize: 12.5,
+                percentFontSize: 14.2,
+                titleFontSize: 9.2,
+                subtitleFontSize: 8.6,
+                spacing: 6.0
             )
         case .gridMediumTwoColumn:
             horizontalCell(
-                ringSize: 40,
-                strokeWidth: 4.5,
-                iconSize: 15.5,
-                percentFontSize: 15,
+                ringSize: 45.0,
+                strokeWidth: 7.2,
+                iconSize: 15.0,
+                percentFontSize: 15.0,
                 titleFontSize: 10.5,
                 subtitleFontSize: 9.5,
-                spacing: 9
+                spacing: 8.5
             )
         case .gridMediumSingle:
             horizontalCell(
-                ringSize: 52,
-                strokeWidth: 5.4,
-                iconSize: 19.5,
-                percentFontSize: 19,
-                titleFontSize: 11,
-                subtitleFontSize: 10,
+                ringSize: 57.5,
+                strokeWidth: 8.6,
+                iconSize: 19.0,
+                percentFontSize: 19.0,
+                titleFontSize: 11.0,
+                subtitleFontSize: 10.0,
                 spacing: 10
             )
         }
@@ -107,13 +110,19 @@ public struct WidgetRingView: View {
     }
 
     private func ringCircle(ringSize: CGFloat, strokeWidth: CGFloat, iconSize: CGFloat) -> some View {
-        ZStack {
-            Circle()
-                .stroke(trackColor, lineWidth: strokeWidth)
+        let energy = QuotaRingColorPalette.energyColors(for: reading.id.category, surface: surface)
+        let isLong = (reading.id == reading.id.category.longWindowID)
 
-            if let fraction = reading.remainingFraction, fraction > 0 {
-                progressArc(fraction: fraction, strokeWidth: strokeWidth)
-            }
+        return ZStack {
+            FuelRingArcView(
+                pathDiameter: ringSize - strokeWidth,
+                strokeWidth: strokeWidth,
+                fraction: reading.remainingFraction,
+                colors: energy,
+                surface: surface,
+                isAccentedMode: isAccentedMode,
+                isOuterWindow: isLong
+            )
 
             centerIcon(size: iconSize)
         }
@@ -121,68 +130,58 @@ public struct WidgetRingView: View {
     }
 
     @ViewBuilder
-    private func progressArc(fraction: Double, strokeWidth: CGFloat) -> some View {
-        let arc = Circle()
-            .trim(from: 0, to: CGFloat(fraction))
-            .stroke(
-                ringColor,
-                style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
-            )
-            .rotationEffect(.degrees(-90))
-
-        #if canImport(WidgetKit)
-        arc.widgetAccentable()
-        #else
-        arc
-        #endif
-    }
-
-    @ViewBuilder
     private func centerIcon(size: CGFloat) -> some View {
-        let iconColor: Color = isAccentedMode ? .primary : .white
+        let iconColor: Color = {
+            if isAccentedMode { return .primary }
+            return surface.isLightSurface ? Color(red: 0.14, green: 0.14, blue: 0.16) : Color.white.opacity(0.95)
+        }()
         switch reading.id.category {
         case .claude:
             ClaudeSparkShape()
-                .fill(iconColor.opacity(0.96))
+                .fill(iconColor)
                 .frame(width: size, height: size)
         case .gemini:
             GeminiSparkleShape()
-                .fill(iconColor.opacity(0.96))
+                .fill(iconColor)
                 .frame(width: size, height: size)
         case .codex:
             CodexGlyphView(size: size, color: iconColor)
         }
     }
 
-    private var trackColor: Color {
-        if isAccentedMode {
-            return Color.primary.opacity(0.22)
-        }
-        return Color.white.opacity(0.20)
-    }
-
     private var percentTextColor: Color {
-        let alpha = reading.remainingFraction == nil ? 0.55 : 0.98
-        return isAccentedMode ? Color.primary.opacity(alpha) : Color.white.opacity(alpha)
+        if isAccentedMode {
+            return Color.primary.opacity(reading.remainingFraction == nil ? 0.55 : 0.98)
+        }
+        guard reading.remainingFraction != nil else {
+            return surface.isLightSurface
+                ? Color(red: 0.44, green: 0.44, blue: 0.47).opacity(0.75)
+                : Color.white.opacity(0.55)
+        }
+        let energy = QuotaRingColorPalette.energyColors(for: reading.id.category, surface: surface)
+        let isLong = (reading.id == reading.id.category.longWindowID)
+        if isLong, let pct = reading.remainingPercentageInt, pct <= 15 {
+            return energy.lowWarningNumberColor(isLight: surface.isLightSurface)
+        }
+        return isLong ? energy.secondaryNumber : energy.numberHighlight
     }
 
     private var titleTextColor: Color {
-        isAccentedMode ? Color.primary.opacity(0.86) : Color.white.opacity(0.88)
+        if isAccentedMode {
+            return Color.primary.opacity(0.86)
+        }
+        return surface.isLightSurface
+            ? Color(red: 0.20, green: 0.20, blue: 0.22)
+            : Color.white.opacity(0.88)
     }
 
     private var subtitleTextColor: Color {
-        isAccentedMode ? Color.secondary : Color.white.opacity(0.68)
-    }
-
-    private var ringColor: Color {
-        guard reading.remainingFraction != nil else {
-            return isAccentedMode ? Color.primary.opacity(0.20) : Color.white.opacity(0.20)
-        }
         if isAccentedMode {
-            return .primary
+            return .secondary
         }
-
-        return QuotaRingColorPalette.primaryColor(for: reading.id.category, themeColor: themeColor)
+        return surface.isLightSurface
+            ? Color(red: 0.44, green: 0.44, blue: 0.47)
+            : Color.white.opacity(0.60)
     }
 
     private var percentageText: String {

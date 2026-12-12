@@ -146,6 +146,18 @@ public enum L10n {
         case useClaudeCode
         case pickAgyPanelTitle
         case launchAtLoginErrorTitle
+        case bgModeAuto
+        case bgModeLight
+        case bgModeDark
+        case bgModeCustom
+        case bgModeAutoDesc
+        case bgModeLightDesc
+        case bgModeDarkDesc
+        case bgModeCustomHint
+        case feedbackTitle
+        case feedbackDesc
+        case reportBugButton
+        case suggestFeatureButton
     }
 
     private static func pick(_ zhHans: String, _ en: String, _ ja: String, for language: ResolvedLanguage) -> String {
@@ -313,6 +325,38 @@ public enum L10n {
             "Unable to Update Launch at Login",
             "自動起動の設定を更新できません"
         )
+        case .bgModeAuto: pair = ("自动", "Auto", "自動")
+        case .bgModeLight: pair = ("浅色", "Light", "ライト")
+        case .bgModeDark: pair = ("深色", "Dark", "ダーク")
+        case .bgModeCustom: pair = ("自定义", "Custom", "カスタム")
+        case .bgModeAutoDesc: pair = (
+            "自动跟随 macOS 系统深浅色切换纯白与深炭卡片",
+            "Automatically matches macOS Light & Dark appearance",
+            "macOS のライト／ダーク外観に自動で切り替えます"
+        )
+        case .bgModeLightDesc: pair = (
+            "苹果日历风格纯白卡片，适合浅色与明亮桌面壁纸",
+            "Clean Apple Calendar white surface for bright wallpapers",
+            "明るい壁紙に馴染む純白 Apple カレンダー風スタイル"
+        )
+        case .bgModeDarkDesc: pair = (
+            "纯净深炭黑卡片，减少夜间炫光，突出能量圆环",
+            "Pure deep charcoal surface that makes the energy rings pop",
+            "純黒チャコール背景でエネルギーリングを際立たせます"
+        )
+        case .bgModeCustomHint: pair = (
+            "自由调色或使用六款渐变主题色",
+            "Dial any hue or pick a preset gradient",
+            "カラーホイールやプリセットで背景を自由に調整"
+        )
+        case .feedbackTitle: pair = ("反馈与建议", "Feedback", "フィードバック")
+        case .feedbackDesc: pair = (
+            "通过 GitHub Issues 提交问题或视觉设计建议",
+            "Report bugs or suggest features via GitHub Issues",
+            "GitHub Issues でバグ報告や機能提案を送る"
+        )
+        case .reportBugButton: pair = ("报告 Bug", "Report a Bug", "バグを報告")
+        case .suggestFeatureButton: pair = ("功能建议", "Suggest a Feature", "機能を提案")
         }
         return pick(pair.0, pair.1, pair.2, for: language)
     }

@@ -4,6 +4,7 @@ public enum DemoData {
     public static func snapshot(
         now: Date = Date(),
         theme: WidgetTheme = .weatherSlate,
+        backgroundMode: WidgetBackgroundMode = .custom,
         customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
         ringStyle: RingDisplayStyle = .separate,
         visibleCategories: [RingCategory] = RingCategory.allCases,
@@ -71,6 +72,7 @@ public enum DemoData {
             diagnostics: diagnostics,
             fetchedAt: now,
             theme: theme,
+            backgroundMode: backgroundMode,
             customColor: customColor,
             ringStyle: ringStyle,
             visibleCategories: visibleCategories,

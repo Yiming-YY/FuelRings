@@ -38,6 +38,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
             ?? (loadedSettings.demoMode
                 ? DemoData.snapshot(
                     theme: loadedSettings.theme,
+                    backgroundMode: loadedSettings.backgroundMode,
                     customColor: loadedSettings.customColor,
                     ringStyle: loadedSettings.ringStyle,
                     visibleCategories: loadedSettings.enabledCategories,
@@ -47,6 +48,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
                     readings: [:],
                     diagnostics: [],
                     theme: loadedSettings.theme,
+                    backgroundMode: loadedSettings.backgroundMode,
                     customColor: loadedSettings.customColor,
                     ringStyle: loadedSettings.ringStyle,
                     visibleCategories: loadedSettings.enabledCategories,
@@ -90,6 +92,9 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
                     customColor: newColor,
                     immediateReload: commitImmediately
                 )
+            },
+            onBackgroundModeChange: { [weak self] mode in
+                self?.applyBackgroundModeSelection(mode)
             },
             onRingStyleChange: { [weak self] newStyle in
                 self?.applyRingStyleSelection(newStyle)
@@ -138,6 +143,9 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
             },
             onOpenConfigFolder: { [weak self] in
                 self?.openConfigFolder()
+            },
+            onOpenFeedbackURL: { url in
+                NSWorkspace.shared.open(url)
             },
             onQuit: { [weak self] in
                 self?.quitApp()
@@ -326,6 +334,15 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
 
     private func applyRingStyleSelection(_ ringStyle: RingDisplayStyle) {
         model.settings.ringStyle = ringStyle
+        settingsStore.save(model.settings)
+
+        let updated = model.snapshot.applyingDisplaySettings(model.settings)
+        model.snapshot = updated
+        pushSnapshotAndReloadWidgets(updated)
+    }
+
+    private func applyBackgroundModeSelection(_ backgroundMode: WidgetBackgroundMode) {
+        model.settings.backgroundMode = backgroundMode
         settingsStore.save(model.settings)
 
         let updated = model.snapshot.applyingDisplaySettings(model.settings)

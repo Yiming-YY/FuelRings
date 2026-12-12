@@ -235,6 +235,33 @@ public struct ThemeColor: Equatable, Codable, Sendable {
     }
 }
 
+public enum WidgetBackgroundMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case auto
+    case light
+    case dark
+    case custom
+
+    public var id: String { rawValue }
+
+    public func localizedName(_ language: ResolvedLanguage) -> String {
+        switch self {
+        case .auto: return L10n.string(.bgModeAuto, language: language)
+        case .light: return L10n.string(.bgModeLight, language: language)
+        case .dark: return L10n.string(.bgModeDark, language: language)
+        case .custom: return L10n.string(.bgModeCustom, language: language)
+        }
+    }
+
+    public func localizedDescription(_ language: ResolvedLanguage) -> String {
+        switch self {
+        case .auto: return L10n.string(.bgModeAutoDesc, language: language)
+        case .light: return L10n.string(.bgModeLightDesc, language: language)
+        case .dark: return L10n.string(.bgModeDarkDesc, language: language)
+        case .custom: return L10n.string(.bgModeCustomHint, language: language)
+        }
+    }
+}
+
 public enum WidgetTheme: String, CaseIterable, Codable, Sendable {
     case sunsetPlum
     case weatherSlate
@@ -354,6 +381,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
     public let diagnostics: [ProviderStatus]
     public let fetchedAt: Date
     public let theme: WidgetTheme
+    public let backgroundMode: WidgetBackgroundMode
     public let customColor: ThemeColor
     public let ringStyle: RingDisplayStyle
     public let visibleCategories: [RingCategory]
@@ -365,6 +393,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         case diagnostics
         case fetchedAt
         case theme
+        case backgroundMode
         case customColor
         case ringStyle
         case visibleCategories
@@ -377,6 +406,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         diagnostics: [ProviderStatus],
         fetchedAt: Date = Date(),
         theme: WidgetTheme = .weatherSlate,
+        backgroundMode: WidgetBackgroundMode = .custom,
         customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
         ringStyle: RingDisplayStyle = .separate,
         visibleCategories: [RingCategory] = RingCategory.allCases,
@@ -387,6 +417,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         self.diagnostics = diagnostics
         self.fetchedAt = fetchedAt
         self.theme = theme
+        self.backgroundMode = backgroundMode
         self.customColor = customColor
         self.ringStyle = ringStyle
         let ordered = RingCategory.allCases.filter { visibleCategories.contains($0) }
@@ -401,6 +432,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         self.diagnostics = try container.decode([ProviderStatus].self, forKey: .diagnostics)
         self.fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
         self.theme = try container.decodeIfPresent(WidgetTheme.self, forKey: .theme) ?? .weatherSlate
+        self.backgroundMode = try container.decodeIfPresent(WidgetBackgroundMode.self, forKey: .backgroundMode) ?? .custom
         self.customColor = try container.decodeIfPresent(ThemeColor.self, forKey: .customColor) ?? self.theme.presetColor
         self.ringStyle = try container.decodeIfPresent(RingDisplayStyle.self, forKey: .ringStyle) ?? .separate
         let decodedCats = try container.decodeIfPresent([RingCategory].self, forKey: .visibleCategories) ?? RingCategory.allCases
@@ -440,6 +472,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
             diagnostics: diagnostics,
             fetchedAt: fetchedAt,
             theme: settings.theme,
+            backgroundMode: settings.backgroundMode,
             customColor: settings.customColor,
             ringStyle: settings.ringStyle,
             visibleCategories: settings.enabledCategories,
@@ -451,6 +484,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
     public func hasMeaningfulChange(comparedTo previous: QuotaSnapshot?) -> Bool {
         guard let previous else { return true }
         if theme != previous.theme
+            || backgroundMode != previous.backgroundMode
             || customColor != previous.customColor
             || ringStyle != previous.ringStyle
             || activeCategories != previous.activeCategories
@@ -481,6 +515,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
     public var refreshIntervalSeconds: Int
     public var demoMode: Bool
     public var theme: WidgetTheme
+    public var backgroundMode: WidgetBackgroundMode
     public var customColor: ThemeColor
     public var agyPath: String
     public var antigravityOAuthPath: String
@@ -501,6 +536,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         case refreshIntervalSeconds
         case demoMode
         case theme
+        case backgroundMode
         case customColor
         case agyPath
         case antigravityOAuthPath
@@ -522,6 +558,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         refreshIntervalSeconds: Int = 60,
         demoMode: Bool = false,
         theme: WidgetTheme = .weatherSlate,
+        backgroundMode: WidgetBackgroundMode = .auto,
         customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
         agyPath: String = "",
         antigravityOAuthPath: String = "~/.gemini/oauth_creds.json",
@@ -541,6 +578,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.refreshIntervalSeconds = refreshIntervalSeconds
         self.demoMode = demoMode
         self.theme = theme
+        self.backgroundMode = backgroundMode
         self.customColor = customColor
         self.agyPath = agyPath
         self.antigravityOAuthPath = antigravityOAuthPath
@@ -564,6 +602,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.refreshIntervalSeconds = try container.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds) ?? 60
         self.demoMode = try container.decodeIfPresent(Bool.self, forKey: .demoMode) ?? false
         self.theme = try container.decodeIfPresent(WidgetTheme.self, forKey: .theme) ?? .weatherSlate
+        self.backgroundMode = try container.decodeIfPresent(WidgetBackgroundMode.self, forKey: .backgroundMode) ?? .custom
         self.customColor = try container.decodeIfPresent(ThemeColor.self, forKey: .customColor) ?? self.theme.presetColor
         self.agyPath = try container.decodeIfPresent(String.self, forKey: .agyPath) ?? ""
         self.antigravityOAuthPath = try container.decodeIfPresent(String.self, forKey: .antigravityOAuthPath) ?? "~/.gemini/oauth_creds.json"

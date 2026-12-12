@@ -1,5 +1,6 @@
 import FuelRingsCore
 import Observation
+import SwiftUI
 
 public enum PopoverTab: String, CaseIterable, Sendable {
     case overview
@@ -56,6 +57,7 @@ public final class QuotaPopoverModel {
     public var resolvedAgyPath: String?
     public var previewSize: PopoverPreviewSize
     public var smallPreviewCategory: RingCategory?
+    public var previewSystemColorScheme: ColorScheme?
 
     public init(
         selectedTab: PopoverTab = .overview,
@@ -66,7 +68,8 @@ public final class QuotaPopoverModel {
         canToggleLaunchAtLogin: Bool = false,
         resolvedAgyPath: String? = nil,
         previewSize: PopoverPreviewSize = .medium,
-        smallPreviewCategory: RingCategory? = nil
+        smallPreviewCategory: RingCategory? = nil,
+        previewSystemColorScheme: ColorScheme? = nil
     ) {
         self.selectedTab = selectedTab
         self.snapshot = snapshot
@@ -77,6 +80,7 @@ public final class QuotaPopoverModel {
         self.resolvedAgyPath = resolvedAgyPath
         self.previewSize = previewSize
         self.smallPreviewCategory = smallPreviewCategory
+        self.previewSystemColorScheme = previewSystemColorScheme
     }
 
     @discardableResult
@@ -98,6 +102,7 @@ public final class QuotaPopoverModel {
 public struct PopoverActions: Sendable {
     public var onRefresh: @MainActor () -> Void
     public var onThemeChange: @MainActor (WidgetTheme, ThemeColor, Bool) -> Void
+    public var onBackgroundModeChange: @MainActor (WidgetBackgroundMode) -> Void
     public var onRingStyleChange: @MainActor (RingDisplayStyle) -> Void
     public var onToggleCategory: @MainActor (RingCategory) -> Void
     public var onIntervalChange: @MainActor (Int) -> Void
@@ -114,11 +119,13 @@ public struct PopoverActions: Sendable {
     public var onPickAgyPath: @MainActor () -> Void
     public var onResetAgyPath: @MainActor () -> Void
     public var onOpenConfigFolder: @MainActor () -> Void
+    public var onOpenFeedbackURL: @MainActor (URL) -> Void
     public var onQuit: @MainActor () -> Void
 
     public init(
         onRefresh: @escaping @MainActor () -> Void = {},
         onThemeChange: @escaping @MainActor (WidgetTheme, ThemeColor, Bool) -> Void = { _, _, _ in },
+        onBackgroundModeChange: @escaping @MainActor (WidgetBackgroundMode) -> Void = { _ in },
         onRingStyleChange: @escaping @MainActor (RingDisplayStyle) -> Void = { _ in },
         onToggleCategory: @escaping @MainActor (RingCategory) -> Void = { _ in },
         onIntervalChange: @escaping @MainActor (Int) -> Void = { _ in },
@@ -135,10 +142,12 @@ public struct PopoverActions: Sendable {
         onPickAgyPath: @escaping @MainActor () -> Void = {},
         onResetAgyPath: @escaping @MainActor () -> Void = {},
         onOpenConfigFolder: @escaping @MainActor () -> Void = {},
+        onOpenFeedbackURL: @escaping @MainActor (URL) -> Void = { _ in },
         onQuit: @escaping @MainActor () -> Void = {}
     ) {
         self.onRefresh = onRefresh
         self.onThemeChange = onThemeChange
+        self.onBackgroundModeChange = onBackgroundModeChange
         self.onRingStyleChange = onRingStyleChange
         self.onToggleCategory = onToggleCategory
         self.onIntervalChange = onIntervalChange
@@ -155,6 +164,7 @@ public struct PopoverActions: Sendable {
         self.onPickAgyPath = onPickAgyPath
         self.onResetAgyPath = onResetAgyPath
         self.onOpenConfigFolder = onOpenConfigFolder
+        self.onOpenFeedbackURL = onOpenFeedbackURL
         self.onQuit = onQuit
     }
 }

@@ -25,18 +25,58 @@ public extension ThemeColor {
 }
 
 public struct QuotaWidgetThemeBackground: View {
+    public let mode: WidgetBackgroundMode
     public let color: ThemeColor
+    public let systemColorScheme: ColorScheme
 
     public init(color: ThemeColor) {
+        self.mode = .custom
         self.color = color
+        self.systemColorScheme = .dark
     }
 
     public init(theme: WidgetTheme) {
+        self.mode = .custom
         self.color = theme.presetColor
+        self.systemColorScheme = .dark
+    }
+
+    public init(mode: WidgetBackgroundMode, customColor: ThemeColor, systemColorScheme: ColorScheme = .dark) {
+        self.mode = mode
+        self.color = customColor
+        self.systemColorScheme = systemColorScheme
     }
 
     public var body: some View {
-        let base = color.clampedForCardContrast()
+        let resolvedSurface = WidgetSurfaceAppearance.resolve(
+            mode: mode,
+            systemColorScheme: systemColorScheme,
+            customColor: color
+        )
+
+        switch resolvedSurface {
+        case .light:
+            ZStack {
+                Color.white
+                ContainerRelativeShape()
+                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
+            }
+
+        case .dark:
+            ZStack {
+                Color(red: 0.11, green: 0.11, blue: 0.118) // #1C1C1E
+                ContainerRelativeShape()
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            }
+
+        case .custom(let customColor):
+            customGradientBackground(baseColor: customColor)
+        }
+    }
+
+    @ViewBuilder
+    private func customGradientBackground(baseColor: ThemeColor) -> some View {
+        let base = baseColor.clampedForCardContrast()
         let topLeading = Color(
             hue: base.hue,
             saturation: min(base.saturation * 0.92, 0.82),
@@ -95,11 +135,13 @@ public struct QuotaWidgetThemeBackground: View {
 }
 
 public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
+    @Environment(\.colorScheme) private var envColorScheme
     public let snapshot: QuotaSnapshot
     public let now: Date
     public let layout: QuotaWidgetLayout
     public let isDemo: Bool
     public let isAccentedMode: Bool
+    public let systemColorSchemeOverride: ColorScheme?
     private let headerTrailingAccessory: HeaderAccessory
 
     public init(
@@ -108,6 +150,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         layout: QuotaWidgetLayout,
         isDemo: Bool = false,
         isAccentedMode: Bool = false,
+        systemColorSchemeOverride: ColorScheme? = nil,
         @ViewBuilder headerTrailingAccessory: () -> HeaderAccessory
     ) {
         self.snapshot = snapshot
@@ -115,11 +158,21 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         self.layout = layout
         self.isDemo = isDemo
         self.isAccentedMode = isAccentedMode
+        self.systemColorSchemeOverride = systemColorSchemeOverride
         self.headerTrailingAccessory = headerTrailingAccessory()
     }
 
+    private var resolvedSurface: WidgetSurfaceAppearance {
+        WidgetSurfaceAppearance.resolve(
+            mode: snapshot.backgroundMode,
+            systemColorScheme: systemColorSchemeOverride ?? envColorScheme,
+            customColor: snapshot.resolvedThemeColor
+        )
+    }
+
     public var body: some View {
-        let themeColor = snapshot.resolvedThemeColor
+        let surface = resolvedSurface
+        let themeColor = surface.themeColor
         let activeCategories = snapshot.activeCategories
         let lang = snapshot.language.resolved()
 
@@ -130,12 +183,14 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                     category: snapshot.activeCategories.first ?? .claude,
                     now: now,
                     isDemo: isDemo,
-                    isAccentedMode: isAccentedMode
+                    isAccentedMode: isAccentedMode,
+                    systemColorSchemeOverride: systemColorSchemeOverride
                 )
             } else if snapshot.ringStyle == .concentric {
-                concentricBody(themeColor: themeColor, categories: activeCategories, language: lang)
+                concentricBody(surface: surface, themeColor: themeColor, categories: activeCategories, language: lang)
             } else {
                 separateBody(
+                    surface: surface,
                     themeColor: themeColor,
                     activeCategories: activeCategories,
                     language: lang
@@ -147,6 +202,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
     @ViewBuilder
     private func concentricBody(
+        surface: WidgetSurfaceAppearance,
         themeColor: ThemeColor,
         categories: [RingCategory],
         language: ResolvedLanguage
@@ -158,10 +214,11 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         case .gridMedium:
             if categories.count == 1, let single = categories.first {
                 VStack(spacing: 8) {
-                    headerRow(compact: true, language: language)
+                    headerRow(compact: true, surface: surface, language: language)
                     Spacer(minLength: 0)
                     singleConcentricRow(
                         category: single,
+                        surface: surface,
                         themeColor: themeColor,
                         language: language
                     )
@@ -171,7 +228,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 .padding(.vertical, 11)
             } else {
                 VStack(spacing: 8) {
-                    headerRow(compact: true, language: language)
+                    headerRow(compact: true, surface: surface, language: language)
                     HStack(spacing: categories.count == 2 ? 12 : 8) {
                         ForEach(categories) { category in
                             ConcentricRingView(
@@ -181,6 +238,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                                 now: now,
                                 layout: layout,
                                 themeColor: themeColor,
+                                surface: surface,
                                 isAccentedMode: isAccentedMode,
                                 language: language,
                                 itemCount: categories.count
@@ -197,6 +255,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
     @ViewBuilder
     private func separateBody(
+        surface: WidgetSurfaceAppearance,
         themeColor: ThemeColor,
         activeCategories: [RingCategory],
         language: ResolvedLanguage
@@ -211,7 +270,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         case .gridMedium:
             if activeCategories.count == 1, let single = activeCategories.first {
                 VStack(spacing: 10) {
-                    headerRow(compact: true, language: language)
+                    headerRow(compact: true, surface: surface, language: language)
                     Spacer(minLength: 0)
                     HStack(spacing: 12) {
                         WidgetRingView(
@@ -219,6 +278,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                             now: now,
                             style: .gridMediumSingle,
                             themeColor: themeColor,
+                            surface: surface,
                             isAccentedMode: isAccentedMode,
                             language: language
                         )
@@ -227,6 +287,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                             now: now,
                             style: .gridMediumSingle,
                             themeColor: themeColor,
+                            surface: surface,
                             isAccentedMode: isAccentedMode,
                             language: language
                         )
@@ -239,7 +300,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 let cellStyle: RingVisualStyle = activeCategories.count == 2 ? .gridMediumTwoColumn : .gridMedium
                 let rowSpacing: CGFloat = activeCategories.count == 2 ? 14 : 8
                 VStack(spacing: 10) {
-                    headerRow(compact: true, language: language)
+                    headerRow(compact: true, surface: surface, language: language)
                     VStack(spacing: 12) {
                         HStack(spacing: rowSpacing) {
                             ForEach(shortRowIDs) { id in
@@ -248,6 +309,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                                     now: now,
                                     style: cellStyle,
                                     themeColor: themeColor,
+                                    surface: surface,
                                     isAccentedMode: isAccentedMode,
                                     language: language
                                 )
@@ -260,6 +322,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                                     now: now,
                                     style: cellStyle,
                                     themeColor: themeColor,
+                                    surface: surface,
                                     isAccentedMode: isAccentedMode,
                                     language: language
                                 )
@@ -275,70 +338,76 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
     private func singleConcentricRow(
         category: RingCategory,
+        surface: WidgetSurfaceAppearance,
         themeColor: ThemeColor,
         language: ResolvedLanguage
     ) -> some View {
         let shortReading = snapshot.reading(for: category.shortWindowID)
         let longReading = snapshot.reading(for: category.longWindowID)
-        let innerColor: Color = {
-            guard shortReading.remainingFraction != nil else {
-                return isAccentedMode ? Color.primary.opacity(0.20) : Color.white.opacity(0.20)
+        let isLight = surface.isLightSurface
+        let energy = QuotaRingColorPalette.energyColors(for: category, surface: surface)
+        let longPctColor: Color = {
+            if isAccentedMode {
+                return Color.primary.opacity(longReading.remainingFraction == nil ? 0.50 : 0.90)
             }
-            return isAccentedMode ? .primary : QuotaRingColorPalette.primaryColor(for: category, themeColor: themeColor)
-        }()
-        let outerColor: Color = {
-            guard longReading.remainingFraction != nil else {
-                return isAccentedMode ? Color.primary.opacity(0.16) : Color.white.opacity(0.16)
+            if let pct = longReading.remainingPercentageInt, pct <= 15 {
+                return energy.lowWarningNumberColor(isLight: isLight)
             }
-            return isAccentedMode ? Color.primary.opacity(0.72) : QuotaRingColorPalette.secondaryColor(for: category, themeColor: themeColor)
+            return energy.secondaryNumber
         }()
-        let innerDot = isAccentedMode
-            ? Color.primary.opacity(shortReading.remainingFraction == nil ? 0.30 : 0.95)
-            : QuotaRingColorPalette.primaryColor(for: category, themeColor: themeColor)
-        let outerDot = isAccentedMode
-            ? Color.primary.opacity(longReading.remainingFraction == nil ? 0.25 : 0.65)
-            : QuotaRingColorPalette.secondaryColor(for: category, themeColor: themeColor)
 
         return HStack(spacing: 16) {
             ZStack {
-                Circle()
-                    .stroke(isAccentedMode ? Color.primary.opacity(0.18) : Color.white.opacity(0.18), lineWidth: 6.2)
-                    .frame(width: 80, height: 80)
+                FuelRingArcView(
+                    pathDiameter: 76.4,
+                    strokeWidth: 9.2,
+                    fraction: longReading.remainingFraction,
+                    colors: energy,
+                    surface: surface,
+                    isAccentedMode: isAccentedMode,
+                    isOuterWindow: true
+                )
 
-                if let longFraction = longReading.remainingFraction, longFraction > 0 {
-                    singleAccentedArc(fraction: longFraction, color: outerColor, strokeWidth: 6.2)
-                        .frame(width: 80, height: 80)
-                }
+                FuelRingArcView(
+                    pathDiameter: 50.4,
+                    strokeWidth: 9.2,
+                    fraction: shortReading.remainingFraction,
+                    colors: energy,
+                    surface: surface,
+                    isAccentedMode: isAccentedMode,
+                    isOuterWindow: false
+                )
 
-                Circle()
-                    .stroke(isAccentedMode ? Color.primary.opacity(0.22) : Color.white.opacity(0.22), lineWidth: 6.2)
-                    .frame(width: 56, height: 56)
-
-                if let shortFraction = shortReading.remainingFraction, shortFraction > 0 {
-                    singleAccentedArc(fraction: shortFraction, color: innerColor, strokeWidth: 6.2)
-                        .frame(width: 56, height: 56)
-                }
-
-                singleCenterGlyph(category, size: 21)
+                singleCenterGlyph(category, size: 20, isLight: isLight)
             }
-            .frame(width: 80, height: 80)
+            .frame(width: 85.6, height: 85.6)
 
             VStack(alignment: .leading, spacing: 7) {
                 Text(category.displayName)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(isAccentedMode ? Color.primary : Color.white.opacity(0.96))
+                    .foregroundStyle(
+                        isAccentedMode
+                            ? Color.primary
+                            : (isLight ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color.white.opacity(0.96))
+                    )
 
                 singleWindowProgressRow(
-                    dotColor: innerDot,
-                    barColor: innerColor,
+                    pctColor: isAccentedMode
+                        ? Color.primary.opacity(shortReading.remainingFraction == nil ? 0.55 : 0.96)
+                        : energy.numberHighlight,
+                    barGradient: LinearGradient(colors: [energy.start, energy.end], startPoint: .leading, endPoint: .trailing),
+                    energy: energy,
+                    surface: surface,
                     windowLabel: "5h",
                     reading: shortReading,
                     language: language
                 )
 
                 singleWindowProgressRow(
-                    dotColor: outerDot,
-                    barColor: outerColor,
+                    pctColor: longPctColor,
+                    barGradient: LinearGradient(colors: [energy.start.opacity(0.92), energy.end.opacity(0.90)], startPoint: .leading, endPoint: .trailing),
+                    energy: energy,
+                    surface: surface,
                     windowLabel: category.longWindowID.longPeriodLabel(language),
                     reading: longReading,
                     language: language
@@ -349,12 +418,15 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
     }
 
     private func singleWindowProgressRow(
-        dotColor: Color,
-        barColor: Color,
+        pctColor: Color,
+        barGradient: LinearGradient,
+        energy: RingEnergyColors,
+        surface: WidgetSurfaceAppearance,
         windowLabel: String,
         reading: RingReading,
         language: ResolvedLanguage
     ) -> some View {
+        let isLight = surface.isLightSurface
         let pct = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
         let timing: String = {
             if let override = reading.subtitleOverride, !override.isEmpty {
@@ -372,66 +444,71 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
         return VStack(spacing: 3) {
             HStack(spacing: 5) {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 5.5, height: 5.5)
-
                 Text(windowLabel)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(isAccentedMode ? Color.primary.opacity(0.84) : Color.white.opacity(0.82))
+                    .foregroundStyle(
+                        isAccentedMode
+                            ? Color.primary.opacity(0.84)
+                            : (isLight ? Color(red: 0.44, green: 0.44, blue: 0.47) : Color.white.opacity(0.65))
+                    )
 
                 Text(pct)
                     .font(.system(size: 14.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(
-                        isAccentedMode
-                            ? Color.primary.opacity(reading.remainingFraction == nil ? 0.55 : 0.96)
-                            : Color.white.opacity(reading.remainingFraction == nil ? 0.55 : 0.98)
-                    )
+                    .foregroundStyle(reading.remainingFraction == nil ? (isLight ? Color.black.opacity(0.40) : Color.white.opacity(0.45)) : pctColor)
 
                 Spacer(minLength: 4)
 
                 Text(timing)
                     .font(.system(size: 9.5, weight: .regular))
                     .monospacedDigit()
-                    .foregroundStyle(isAccentedMode ? Color.secondary : Color.white.opacity(0.66))
+                    .foregroundStyle(
+                        isAccentedMode
+                            ? Color.secondary
+                            : (isLight ? Color(red: 0.43, green: 0.43, blue: 0.46) : Color.white.opacity(0.68))
+                    )
                     .lineLimit(1)
                     .minimumScaleFactor(0.76)
             }
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule(style: .continuous)
-                        .fill(isAccentedMode ? Color.primary.opacity(0.14) : Color.white.opacity(0.14))
+                    if isAccentedMode {
+                        Capsule(style: .continuous)
+                            .fill(Color.primary.opacity(0.14))
+                    } else if surface.isCustomSurface {
+                        Capsule(style: .continuous)
+                            .fill(Color.black.opacity(0.42))
+                        Capsule(style: .continuous)
+                            .fill(energy.customBrandTint.opacity(0.18))
+                    } else {
+                        Capsule(style: .continuous)
+                            .fill(isLight ? energy.lightTrack : energy.darkTrack)
+                    }
 
                     if fraction > 0 {
-                        Capsule(style: .continuous)
-                            .fill(barColor)
-                            .frame(width: max(geo.size.width * CGFloat(fraction), 3))
+                        if isAccentedMode {
+                            Capsule(style: .continuous)
+                                .fill(Color.primary)
+                                .frame(width: max(geo.size.width * CGFloat(fraction), 3.5))
+                        } else {
+                            Capsule(style: .continuous)
+                                .fill(barGradient)
+                                .frame(width: max(geo.size.width * CGFloat(fraction), 3.5))
+                        }
                     }
                 }
             }
-            .frame(height: 3)
+            .frame(height: 3.8)
         }
     }
 
     @ViewBuilder
-    private func singleAccentedArc(fraction: Double, color: Color, strokeWidth: CGFloat) -> some View {
-        let arc = Circle()
-            .trim(from: 0, to: CGFloat(fraction))
-            .stroke(color, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
-            .rotationEffect(.degrees(-90))
-
-        #if canImport(WidgetKit)
-        arc.widgetAccentable()
-        #else
-        arc
-        #endif
-    }
-
-    @ViewBuilder
-    private func singleCenterGlyph(_ category: RingCategory, size: CGFloat) -> some View {
-        let iconColor: Color = isAccentedMode ? .primary : .white
+    private func singleCenterGlyph(_ category: RingCategory, size: CGFloat, isLight: Bool) -> some View {
+        let iconColor: Color = {
+            if isAccentedMode { return .primary }
+            return isLight ? Color(red: 0.15, green: 0.15, blue: 0.17) : Color.white
+        }()
         switch category {
         case .claude:
             ClaudeSparkShape()
@@ -446,10 +523,17 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         }
     }
 
-    private func headerRow(compact: Bool, language: ResolvedLanguage) -> some View {
-        let titleColor = isAccentedMode ? Color.primary.opacity(0.68) : Color.white.opacity(0.76)
-        let badgeColor = isAccentedMode ? Color.primary.opacity(0.75) : Color.white.opacity(0.84)
-        let badgeBg = isAccentedMode ? Color.primary.opacity(0.14) : Color.white.opacity(0.16)
+    private func headerRow(compact: Bool, surface: WidgetSurfaceAppearance, language: ResolvedLanguage) -> some View {
+        let isLight = surface.isLightSurface
+        let titleColor = isAccentedMode
+            ? Color.primary.opacity(0.68)
+            : (isLight ? Color(red: 0.36, green: 0.36, blue: 0.39) : Color.white.opacity(0.76))
+        let badgeColor = isAccentedMode
+            ? Color.primary.opacity(0.75)
+            : (isLight ? Color(red: 0.25, green: 0.25, blue: 0.28) : Color.white.opacity(0.84))
+        let badgeBg = isAccentedMode
+            ? Color.primary.opacity(0.14)
+            : (isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.16))
 
         return HStack(spacing: 6) {
             Text(L10n.string(.widgetTitle, language: language))
@@ -480,19 +564,29 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 }
 
                 if let vouchers = extras.resetCreditsAvailable {
+                    let voucherFg: Color = {
+                        if isAccentedMode { return .primary }
+                        if isLight {
+                            return vouchers > 0 ? Color(red: 0.04, green: 0.55, blue: 0.35) : Color(red: 0.38, green: 0.38, blue: 0.42)
+                        }
+                        return vouchers > 0 ? Color(red: 0.26, green: 0.93, blue: 0.70) : Color.white.opacity(0.82)
+                    }()
+                    let voucherBg: Color = {
+                        if isAccentedMode { return Color.primary.opacity(0.14) }
+                        if isLight {
+                            return vouchers > 0 ? Color(red: 0.06, green: 0.68, blue: 0.45).opacity(0.12) : Color.black.opacity(0.06)
+                        }
+                        return Color.black.opacity(0.42)
+                    }()
                     Text(L10n.voucherText(count: vouchers, language: language))
                         .font(.system(size: 9.5, weight: .semibold))
                         .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize()
-                        .foregroundStyle(
-                            isAccentedMode
-                                ? Color.primary
-                                : (vouchers > 0 ? Color(red: 0.26, green: 0.93, blue: 0.70) : Color.white.opacity(0.82))
-                        )
+                        .foregroundStyle(voucherFg)
                         .padding(.horizontal, 5.5)
                         .padding(.vertical, 1.5)
-                        .background(isAccentedMode ? Color.primary.opacity(0.14) : Color.black.opacity(0.42), in: Capsule())
+                        .background(voucherBg, in: Capsule())
                 }
             }
 
@@ -520,37 +614,58 @@ public extension FuelRingsWidgetCanvasView where HeaderAccessory == QuotaWidgetD
         now: Date,
         layout: QuotaWidgetLayout,
         isDemo: Bool = false,
-        isAccentedMode: Bool = false
+        isAccentedMode: Bool = false,
+        systemColorSchemeOverride: ColorScheme? = nil
     ) {
         self.init(
             snapshot: snapshot,
             now: now,
             layout: layout,
             isDemo: isDemo,
-            isAccentedMode: isAccentedMode
+            isAccentedMode: isAccentedMode,
+            systemColorSchemeOverride: systemColorSchemeOverride
         ) {
             QuotaWidgetDefaultSyncLabel(
                 text: FuelRingsWidgetCanvasView<QuotaWidgetDefaultSyncLabel>.syncText(for: snapshot),
                 compact: layout == .gridMedium,
-                isAccentedMode: isAccentedMode
+                isAccentedMode: isAccentedMode,
+                systemColorSchemeOverride: systemColorSchemeOverride,
+                backgroundMode: snapshot.backgroundMode
             )
         }
     }
 }
 
 public struct QuotaWidgetDefaultSyncLabel: View {
+    @Environment(\.colorScheme) private var envColorScheme
     public let text: String
     public let compact: Bool
     public let isAccentedMode: Bool
+    public let systemColorSchemeOverride: ColorScheme?
+    public let backgroundMode: WidgetBackgroundMode
 
-    public init(text: String, compact: Bool, isAccentedMode: Bool = false) {
+    public init(
+        text: String,
+        compact: Bool,
+        isAccentedMode: Bool = false,
+        systemColorSchemeOverride: ColorScheme? = nil,
+        backgroundMode: WidgetBackgroundMode = .custom
+    ) {
         self.text = text
         self.compact = compact
         self.isAccentedMode = isAccentedMode
+        self.systemColorSchemeOverride = systemColorSchemeOverride
+        self.backgroundMode = backgroundMode
     }
 
     public var body: some View {
-        HStack(spacing: 4) {
+        let isLight = WidgetSurfaceAppearance.resolve(
+            mode: backgroundMode,
+            systemColorScheme: systemColorSchemeOverride ?? envColorScheme,
+            customColor: WidgetTheme.weatherSlate.presetColor
+        ).isLightSurface
+
+        return HStack(spacing: 4) {
             Text(text)
                 .fixedSize()
             Image(systemName: "arrow.clockwise")
@@ -559,6 +674,10 @@ public struct QuotaWidgetDefaultSyncLabel: View {
         }
         .font(.system(size: compact ? 9.5 : 11, weight: .regular))
         .monospacedDigit()
-        .foregroundStyle(isAccentedMode ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.62)))
+        .foregroundStyle(
+            isAccentedMode
+                ? AnyShapeStyle(.secondary)
+                : AnyShapeStyle(isLight ? Color(red: 0.43, green: 0.43, blue: 0.46) : Color.white.opacity(0.68))
+        )
     }
 }

@@ -20,9 +20,19 @@
 
 ## What you get
 
-- A native Small widget for one provider and a Medium widget that adapts to one, two, or three. Choose separate rings or concentric rings, with the weekly window on the outside and the five-hour window inside.
-- A menu bar popover with exact local reset times, Codex plan and reset-credit badges, color controls, and optional low-quota and recovery notifications.
-- Automatic provider discovery on first launch. The interface follows macOS or can be set to English, Simplified Chinese, or Japanese.
+- **Apple Fitness-style energy rings** for **Claude**, **Gemini**, and **Codex**: a Small widget for one provider and a Medium widget that adapts to one, two, or three, with Separate rings or Concentric dual rings (weekly window outside, five-hour window inside).
+- **Auto / Light / Dark / Custom backgrounds**: follow macOS Appearance automatically, switch to an Apple Calendar-style pure white card or charcoal dark card, or dial any tint with the circular hue wheel and presets.
+- **Menu bar popover & diagnostics**: exact local reset times, Codex plan and reset-credit badges, optional low-quota and recovery notifications, and quick **Report a Bug / Suggest a Feature** links in **Settings**.
+- **Zero-config discovery & trilingual UI**: automatically detects local providers on first launch and follows macOS or switches between English, Simplified Chinese, and Japanese.
+
+<p align="center">
+  <img src="docs/assets/widget-light-concentric.png" width="380" alt="Light mode widget with concentric energy rings" />
+  <img src="docs/assets/widget-grid.png" width="380" alt="Dark mode widget with separate energy rings" />
+</p>
+<p align="center">
+  <img src="docs/assets/widget-single.png" width="380" alt="Single-provider Medium widget showing Codex reset credits" />
+  <img src="docs/assets/palette-picker.png" width="300" alt="Style tab with ring layout, Auto/Light/Dark/Custom background modes, and color wheel" />
+</p>
 
 ## Build from source
 
@@ -65,7 +75,8 @@ FuelRings has no telemetry or proxy server. Usage requests go directly to the pr
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
-swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-en.png
+swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg light --ring-style concentric --snapshot /tmp/fuelrings-light.png
+swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-en.png
 ```
 
 Released under the [MIT License](LICENSE).
