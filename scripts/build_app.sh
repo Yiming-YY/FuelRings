@@ -32,7 +32,7 @@ if [ ! -f "$ROOT_DIR/AppConfig/AppIcon.icns" ]; then
   swift "$ROOT_DIR/scripts/generate_app_icon.swift"
 fi
 
-echo "2. Generating FuelRings.xcodeproj (Team=$DEVELOPMENT_TEAM, Prefix=$BUNDLE_ID_PREFIX)..."
+echo "2. Generating FuelRings.xcodeproj..."
 python3 "$ROOT_DIR/scripts/generate_xcodeproj.py" \
   --team "$DEVELOPMENT_TEAM" \
   --identity "$CODE_SIGN_IDENTITY" \
@@ -68,7 +68,5 @@ if [ ! -f "$DIST_APP/Contents/Resources/AppIcon.icns" ]; then
 fi
 
 codesign --verify --deep --strict "$DIST_APP"
-codesign -dvv "$DIST_APP" 2>&1 | grep -E "Identifier=|Authority=|TeamIdentifier=" || true
-codesign -dvv "$DIST_APP/Contents/PlugIns/FuelRingsWidget.appex" 2>&1 | grep -E "Identifier=|Authority=|TeamIdentifier=" || true
 
 echo "Done: $DIST_APP"

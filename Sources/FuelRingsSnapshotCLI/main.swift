@@ -32,7 +32,7 @@ private func renderViewToPNG<V: View>(_ view: V, to outputPath: String) -> Int32
 private func runSnapshotCLI() async -> Int32 {
     let args = CommandLine.arguments
     var forceDemo = false
-    var layout: QuotaWidgetLayout = .barMedium
+    var layout: QuotaWidgetLayout = .gridMedium
     var theme: WidgetTheme = .weatherSlate
     var customHex: String?
     var snapshotPath: String?
@@ -57,10 +57,7 @@ private func runSnapshotCLI() async -> Int32 {
             if idx + 1 < args.count {
                 switch args[idx + 1].lowercased() {
                 case "small": layout = .small
-                case "bar-medium": layout = .barMedium
-                case "bar-xl": layout = .barExtraLarge
-                case "grid-medium": layout = .gridMedium
-                case "grid-large": layout = .gridLarge
+                case "grid-medium", "bar-medium", "bar-xl", "grid-large": layout = .gridMedium
                 default: break
                 }
                 idx += 1
@@ -162,16 +159,13 @@ private func runSnapshotCLI() async -> Int32 {
         idx += 1
     }
 
-    var settings = SettingsStore().load()
+    var settings = forceDemo ? WidgetSettings(demoMode: true, hasDismissedDesktopGuide: true) : SettingsStore().load()
     settings.theme = theme
     if let customHex, let parsedColor = ThemeColor(hex: customHex) {
         settings.theme = .custom
         settings.customColor = parsedColor
     } else {
         settings.customColor = theme.presetColor
-    }
-    if forceDemo {
-        settings.demoMode = true
     }
     if let ringStyleOverride {
         settings.ringStyle = ringStyleOverride

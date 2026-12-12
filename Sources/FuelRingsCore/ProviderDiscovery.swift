@@ -37,8 +37,10 @@ public enum ProviderDiscovery {
 
     public static func resolvedInitialCategories(from snapshot: QuotaSnapshot) -> [RingCategory] {
         RingCategory.allCases.filter { category in
-            snapshot.reading(for: category.shortWindowID).remainingFraction != nil
-                || snapshot.reading(for: category.longWindowID).remainingFraction != nil
+            [category.shortWindowID, category.longWindowID].contains { id in
+                let reading = snapshot.reading(for: id)
+                return reading.remainingFraction != nil && !reading.isCached
+            }
         }
     }
 

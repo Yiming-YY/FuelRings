@@ -38,7 +38,7 @@ public enum QuotaRingColorPalette {
         case .claude:
             return Color(red: 0.84, green: 0.40, blue: 0.29)
         case .gemini:
-            return Color(red: 0.24, green: 0.44, blue: 0.90)
+            return Color(red: 0.37, green: 0.57, blue: 0.98)
         case .codex:
             return Color(red: 0.08, green: 0.64, blue: 0.45)
         }
@@ -102,7 +102,7 @@ public struct ConcentricRingView: View {
                 rowFontSize: 9.5,
                 dotSize: 4.8
             )
-        case .barMedium, .gridMedium:
+        case .gridMedium:
             if itemCount == 2 {
                 return Metrics(
                     outerSize: 60,
@@ -121,31 +121,9 @@ public struct ConcentricRingView: View {
                 strokeWidth: 4.5,
                 iconSize: 13.5,
                 ringSpacing: 5,
-                titleFontSize: 10.5,
-                rowFontSize: 8.8,
+                titleFontSize: 11,
+                rowFontSize: 9.5,
                 dotSize: 4.5
-            )
-        case .gridLarge:
-            return Metrics(
-                outerSize: 72,
-                innerSize: 52,
-                strokeWidth: 6.0,
-                iconSize: 18,
-                ringSpacing: 8,
-                titleFontSize: 13,
-                rowFontSize: 10.2,
-                dotSize: 5.5
-            )
-        case .barExtraLarge:
-            return Metrics(
-                outerSize: 92,
-                innerSize: 68,
-                strokeWidth: 7.5,
-                iconSize: 24,
-                ringSpacing: 12,
-                titleFontSize: 15,
-                rowFontSize: 12,
-                dotSize: 6.5
             )
         }
     }
@@ -238,7 +216,7 @@ public struct ConcentricRingView: View {
                 Text("· \(timing)")
                     .font(.system(size: m.rowFontSize, weight: .regular))
                     .monospacedDigit()
-                    .foregroundStyle(isAccentedMode ? Color.secondary : Color.white.opacity(0.66))
+                    .foregroundStyle(isAccentedMode ? Color.secondary : Color.white.opacity(0.72))
             }
         }
         .lineLimit(1)

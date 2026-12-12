@@ -15,6 +15,7 @@ if let idx = args.firstIndex(of: "--preview"), idx + 1 < args.count {
 
 func renderIconImage(pixelSize: Int) -> NSBitmapImageRep {
     let size = CGFloat(pixelSize)
+    let isSmall = pixelSize <= 32
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
         pixelsWide: pixelSize,
@@ -49,78 +50,89 @@ func renderIconImage(pixelSize: Int) -> NSBitmapImageRep {
         transform: nil
     )
 
-    // Soft drop shadow
-    ctx.saveGState()
-    ctx.setShadow(
-        offset: CGSize(width: 0, height: -size * 0.018),
-        blur: size * 0.045,
-        color: NSColor.black.withAlphaComponent(0.38).cgColor
-    )
-    ctx.addPath(squircle)
-    ctx.setFillColor(NSColor(calibratedRed: 0.14, green: 0.16, blue: 0.24, alpha: 1.0).cgColor)
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // Clip to squircle for internal gradients
-    ctx.saveGState()
-    ctx.addPath(squircle)
-    ctx.clip()
-
-    let colorSpace = CGColorSpaceCreateDeviceRGB()
-    let bgColors = [
-        NSColor(calibratedRed: 0.11, green: 0.13, blue: 0.21, alpha: 1.0).cgColor,
-        NSColor(calibratedRed: 0.18, green: 0.22, blue: 0.34, alpha: 1.0).cgColor,
-        NSColor(calibratedRed: 0.26, green: 0.18, blue: 0.31, alpha: 1.0).cgColor
-    ] as CFArray
-    if let grad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 0.55, 1.0]) {
-        ctx.drawLinearGradient(
-            grad,
-            start: CGPoint(x: cardRect.minX, y: cardRect.minY),
-            end: CGPoint(x: cardRect.maxX, y: cardRect.maxY),
-            options: []
+    if isSmall {
+        ctx.addPath(squircle)
+        ctx.setFillColor(NSColor(calibratedRed: 0.13, green: 0.16, blue: 0.25, alpha: 1).cgColor)
+        ctx.fillPath()
+    } else {
+        // Soft drop shadow
+        ctx.saveGState()
+        ctx.setShadow(
+            offset: CGSize(width: 0, height: -size * 0.018),
+            blur: size * 0.045,
+            color: NSColor.black.withAlphaComponent(0.38).cgColor
         )
+        ctx.addPath(squircle)
+        ctx.setFillColor(NSColor(calibratedRed: 0.14, green: 0.16, blue: 0.24, alpha: 1.0).cgColor)
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        // Clip to squircle for internal gradients
+        ctx.saveGState()
+        ctx.addPath(squircle)
+        ctx.clip()
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bgColors = [
+            NSColor(calibratedRed: 0.11, green: 0.13, blue: 0.21, alpha: 1.0).cgColor,
+            NSColor(calibratedRed: 0.18, green: 0.22, blue: 0.34, alpha: 1.0).cgColor,
+            NSColor(calibratedRed: 0.26, green: 0.18, blue: 0.31, alpha: 1.0).cgColor
+        ] as CFArray
+        if let grad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 0.55, 1.0]) {
+            ctx.drawLinearGradient(
+                grad,
+                start: CGPoint(x: cardRect.minX, y: cardRect.minY),
+                end: CGPoint(x: cardRect.maxX, y: cardRect.maxY),
+                options: []
+            )
+        }
+
+        // Subtle upper-right ambient radial sheen
+        let glowColors = [
+            NSColor(calibratedRed: 0.42, green: 0.62, blue: 1.0, alpha: 0.20).cgColor,
+            NSColor.clear.cgColor
+        ] as CFArray
+        if let glow = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 1.0]) {
+            ctx.drawRadialGradient(
+                glow,
+                startCenter: CGPoint(x: cardRect.maxX * 0.85, y: cardRect.maxY * 0.85),
+                startRadius: 0,
+                endCenter: CGPoint(x: cardRect.maxX * 0.85, y: cardRect.maxY * 0.85),
+                endRadius: cardRect.width * 0.72,
+                options: []
+            )
+        }
+        ctx.restoreGState()
+
+        // Specular inner rim highlight
+        ctx.saveGState()
+        let rimRect = cardRect.insetBy(dx: max(0.75, size * 0.004), dy: max(0.75, size * 0.004))
+        let rimPath = CGPath(
+            roundedRect: rimRect,
+            cornerWidth: cornerRadius - size * 0.004,
+            cornerHeight: cornerRadius - size * 0.004,
+            transform: nil
+        )
+        ctx.addPath(rimPath)
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.22).cgColor)
+        ctx.setLineWidth(max(1.0, size * 0.007))
+        ctx.strokePath()
+        ctx.restoreGState()
     }
 
-    // Subtle upper-right ambient radial sheen
-    let glowColors = [
-        NSColor(calibratedRed: 0.42, green: 0.62, blue: 1.0, alpha: 0.20).cgColor,
-        NSColor.clear.cgColor
-    ] as CFArray
-    if let glow = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 1.0]) {
-        ctx.drawRadialGradient(
-            glow,
-            startCenter: CGPoint(x: cardRect.maxX * 0.85, y: cardRect.maxY * 0.85),
-            startRadius: 0,
-            endCenter: CGPoint(x: cardRect.maxX * 0.85, y: cardRect.maxY * 0.85),
-            endRadius: cardRect.width * 0.72,
-            options: []
-        )
-    }
-    ctx.restoreGState()
-
-    // Specular inner rim highlight
-    ctx.saveGState()
-    let rimRect = cardRect.insetBy(dx: max(0.75, size * 0.004), dy: max(0.75, size * 0.004))
-    let rimPath = CGPath(
-        roundedRect: rimRect,
-        cornerWidth: cornerRadius - size * 0.004,
-        cornerHeight: cornerRadius - size * 0.004,
-        transform: nil
-    )
-    ctx.addPath(rimPath)
-    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.22).cgColor)
-    ctx.setLineWidth(max(1.0, size * 0.007))
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // Draw 3 concentric rounded-cap circular progress rings (Claude coral, Gemini blue, Codex emerald)
+    // At menu-sized resolutions, give two arcs enough space to read independently.
     let center = CGPoint(x: size / 2.0, y: size / 2.0)
-    let strokeWidth = cardRect.width * 0.088
-    let ringSpecs: [(radiusRatio: CGFloat, fraction: CGFloat, color: NSColor)] = [
+    let strokeWidth = cardRect.width * (isSmall ? 0.13 : 0.088)
+    let standardRings: [(radiusRatio: CGFloat, fraction: CGFloat, color: NSColor)] = [
         (0.355, 0.84, NSColor(calibratedRed: 0.96, green: 0.56, blue: 0.43, alpha: 1.0)), // Claude coral
         (0.245, 0.72, NSColor(calibratedRed: 0.37, green: 0.60, blue: 1.00, alpha: 1.0)), // Gemini blue
         (0.135, 0.62, NSColor(calibratedRed: 0.16, green: 0.87, blue: 0.63, alpha: 1.0))  // Codex emerald
     ]
+
+    let ringSpecs = isSmall
+        ? [(radiusRatio: 0.335, fraction: 0.79, color: standardRings[0].color),
+           (radiusRatio: 0.145, fraction: 0.67, color: standardRings[1].color)]
+        : standardRings
 
     for spec in ringSpecs {
         let radius = cardRect.width * spec.radiusRatio
@@ -142,27 +154,31 @@ func renderIconImage(pixelSize: Int) -> NSBitmapImageRep {
         ctx.setLineWidth(strokeWidth)
         ctx.setLineCap(.round)
         ctx.setStrokeColor(spec.color.cgColor)
-        ctx.setShadow(
-            offset: .zero,
-            blur: size * 0.015,
-            color: spec.color.withAlphaComponent(0.45).cgColor
-        )
+        if !isSmall {
+            ctx.setShadow(
+                offset: .zero,
+                blur: size * 0.015,
+                color: spec.color.withAlphaComponent(0.45).cgColor
+            )
+        }
         ctx.addArc(center: center, radius: radius, startAngle: startAngle, endAngle: endAngle, clockwise: true)
         ctx.strokePath()
         ctx.restoreGState()
     }
 
-    // Crisp central jewel dot
-    let dotRadius = cardRect.width * 0.042
-    ctx.saveGState()
-    ctx.setFillColor(NSColor.white.withAlphaComponent(0.95).cgColor)
-    ctx.fillEllipse(in: CGRect(
-        x: center.x - dotRadius,
-        y: center.y - dotRadius,
-        width: dotRadius * 2,
-        height: dotRadius * 2
-    ))
-    ctx.restoreGState()
+    if !isSmall {
+        // Crisp central jewel dot
+        let dotRadius = cardRect.width * 0.042
+        ctx.saveGState()
+        ctx.setFillColor(NSColor.white.withAlphaComponent(0.95).cgColor)
+        ctx.fillEllipse(in: CGRect(
+            x: center.x - dotRadius,
+            y: center.y - dotRadius,
+            width: dotRadius * 2,
+            height: dotRadius * 2
+        ))
+        ctx.restoreGState()
+    }
 
     NSGraphicsContext.restoreGraphicsState()
     return rep

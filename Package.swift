@@ -28,7 +28,7 @@ let package = Package(
         ),
         .testTarget(
             name: "FuelRingsCoreTests",
-            dependencies: ["FuelRingsCore"],
+            dependencies: ["FuelRingsCore", "FuelRingsUI"],
             path: "Tests/FuelRingsCoreTests"
         )
     ]

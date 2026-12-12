@@ -111,3 +111,29 @@ public enum SharedSnapshotStore {
         return try? decoder.decode(QuotaSnapshot.self, from: data)
     }
 }
+
+/// Tracks the last snapshot and time sent to WidgetKit only after the file is written.
+public struct WidgetSnapshotPublication {
+    private var lastPushedSnapshot: QuotaSnapshot?
+    private var lastWidgetReloadAt: Date = .distantPast
+
+    public init() {}
+
+    @discardableResult
+    public mutating func publish(
+        _ snapshot: QuotaSnapshot,
+        forceReload: Bool,
+        now: Date = Date(),
+        directoryURL: URL? = nil
+    ) throws -> Bool {
+        try SharedSnapshotStore.save(snapshot, directoryURL: directoryURL)
+        let shouldReload = forceReload
+            || snapshot.hasMeaningfulChange(comparedTo: lastPushedSnapshot)
+            || now.timeIntervalSince(lastWidgetReloadAt) >= 600
+        if shouldReload {
+            lastPushedSnapshot = snapshot
+            lastWidgetReloadAt = now
+        }
+        return shouldReload
+    }
+}

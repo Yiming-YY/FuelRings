@@ -6,21 +6,14 @@ import WidgetKit
 
 public enum QuotaWidgetLayout: String, CaseIterable, Sendable {
     case small
-    case barMedium
-    case barExtraLarge
     case gridMedium
-    case gridLarge
 
     public var idealSize: CGSize {
         switch self {
         case .small:
             return CGSize(width: 155, height: 155)
-        case .barMedium, .gridMedium:
+        case .gridMedium:
             return CGSize(width: 329, height: 155)
-        case .gridLarge:
-            return CGSize(width: 329, height: 345)
-        case .barExtraLarge:
-            return CGSize(width: 715, height: 345)
         }
     }
 }
@@ -128,7 +121,6 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
     public var body: some View {
         let themeColor = snapshot.resolvedThemeColor
         let activeCategories = snapshot.activeCategories
-        let activeRingIDs = snapshot.activeRingIDs
         let lang = snapshot.language.resolved()
 
         ZStack {
@@ -146,7 +138,6 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 separateBody(
                     themeColor: themeColor,
                     activeCategories: activeCategories,
-                    activeRingIDs: activeRingIDs,
                     language: lang
                 )
             }
@@ -164,7 +155,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         case .small:
             EmptyView()
 
-        case .barMedium, .gridMedium:
+        case .gridMedium:
             if categories.count == 1, let single = categories.first {
                 VStack(spacing: 8) {
                     headerRow(compact: true, language: language)
@@ -201,54 +192,6 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
             }
-
-        case .gridLarge:
-            VStack(spacing: 18) {
-                headerRow(compact: false, language: language)
-                Spacer(minLength: 0)
-                HStack(spacing: 10) {
-                    ForEach(categories) { category in
-                        ConcentricRingView(
-                            category: category,
-                            shortReading: snapshot.reading(for: category.shortWindowID),
-                            longReading: snapshot.reading(for: category.longWindowID),
-                            now: now,
-                            layout: .gridLarge,
-                            themeColor: themeColor,
-                            isAccentedMode: isAccentedMode,
-                            language: language
-                        )
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 18)
-
-        case .barExtraLarge:
-            VStack(spacing: 20) {
-                headerRow(compact: false, language: language)
-                Spacer(minLength: 0)
-                HStack(spacing: 16) {
-                    ForEach(categories) { category in
-                        ConcentricRingView(
-                            category: category,
-                            shortReading: snapshot.reading(for: category.shortWindowID),
-                            longReading: snapshot.reading(for: category.longWindowID),
-                            now: now,
-                            layout: .barExtraLarge,
-                            themeColor: themeColor,
-                            isAccentedMode: isAccentedMode,
-                            language: language
-                        )
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
         }
     }
 
@@ -256,7 +199,6 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
     private func separateBody(
         themeColor: ThemeColor,
         activeCategories: [RingCategory],
-        activeRingIDs: [RingID],
         language: ResolvedLanguage
     ) -> some View {
         let shortRowIDs = activeCategories.map(\.shortWindowID)
@@ -265,49 +207,6 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         switch layout {
         case .small:
             EmptyView()
-
-        case .barMedium:
-            VStack(spacing: 8) {
-                headerRow(compact: true, language: language)
-                HStack(spacing: 2) {
-                    ForEach(activeRingIDs) { id in
-                        WidgetRingView(
-                            reading: snapshot.reading(for: id),
-                            now: now,
-                            style: .barMedium,
-                            themeColor: themeColor,
-                            isAccentedMode: isAccentedMode,
-                            language: language
-                        )
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 12)
-
-        case .barExtraLarge:
-            VStack(spacing: 24) {
-                headerRow(compact: false, language: language)
-                HStack(spacing: 10) {
-                    ForEach(activeRingIDs) { id in
-                        WidgetRingView(
-                            reading: snapshot.reading(for: id),
-                            now: now,
-                            style: .barExtraLarge,
-                            themeColor: themeColor,
-                            isAccentedMode: isAccentedMode,
-                            language: language
-                        )
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
 
         case .gridMedium:
             if activeCategories.count == 1, let single = activeCategories.first {
@@ -371,42 +270,6 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
             }
-
-        case .gridLarge:
-            VStack(spacing: 20) {
-                headerRow(compact: false, language: language)
-                VStack(spacing: 22) {
-                    HStack(spacing: 8) {
-                        ForEach(shortRowIDs) { id in
-                            WidgetRingView(
-                                reading: snapshot.reading(for: id),
-                                now: now,
-                                style: .gridLarge,
-                                themeColor: themeColor,
-                                isAccentedMode: isAccentedMode,
-                                language: language
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                    HStack(spacing: 8) {
-                        ForEach(longRowIDs) { id in
-                            WidgetRingView(
-                                reading: snapshot.reading(for: id),
-                                now: now,
-                                style: .gridLarge,
-                                themeColor: themeColor,
-                                isAccentedMode: isAccentedMode,
-                                language: language
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 18)
         }
     }
 
@@ -461,47 +324,9 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
             .frame(width: 80, height: 80)
 
             VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    Text(category.displayName)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(isAccentedMode ? Color.primary : Color.white.opacity(0.96))
-
-                    if category == .codex, let extras = snapshot.codexExtras {
-                        if let plan = extras.planType, !plan.isEmpty {
-                            Text(plan.uppercased())
-                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                                .foregroundStyle(isAccentedMode ? Color.primary.opacity(0.78) : Color.white.opacity(0.84))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
-                                .background(
-                                    isAccentedMode ? Color.primary.opacity(0.12) : Color.white.opacity(0.14),
-                                    in: Capsule()
-                                )
-                        }
-
-                        if let vouchers = extras.resetCreditsAvailable {
-                            Text(L10n.voucherText(count: vouchers, language: language))
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(
-                                    isAccentedMode
-                                        ? Color.primary.opacity(0.82)
-                                        : (vouchers > 0 ? Color(red: 0.26, green: 0.93, blue: 0.70) : Color.white.opacity(0.65))
-                                )
-                                .padding(.horizontal, 5.5)
-                                .padding(.vertical, 1.5)
-                                .background(
-                                    (isAccentedMode
-                                        ? Color.primary.opacity(0.10)
-                                        : (vouchers > 0 ? Color(red: 0.17, green: 0.89, blue: 0.64).opacity(0.16) : Color.white.opacity(0.10))),
-                                    in: Capsule()
-                                )
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Spacer(minLength: 0)
-                }
+                Text(category.displayName)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(isAccentedMode ? Color.primary : Color.white.opacity(0.96))
 
                 singleWindowProgressRow(
                     dotColor: innerDot,
@@ -629,18 +454,49 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         return HStack(spacing: 6) {
             Text(L10n.string(.widgetTitle, language: language))
                 .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                .fixedSize()
                 .foregroundStyle(titleColor)
 
             if isDemo {
                 Text("DEMO")
-                    .font(.system(size: compact ? 8 : 9, weight: .bold, design: .rounded))
+                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .fixedSize()
                     .foregroundStyle(badgeColor)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
                     .background(badgeBg, in: Capsule())
             }
 
-            Spacer()
+            if snapshot.activeCategories == [.codex], let extras = snapshot.codexExtras {
+                if let plan = extras.planType, !plan.isEmpty {
+                    Text(plan.uppercased())
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(badgeColor)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(badgeBg, in: Capsule())
+                }
+
+                if let vouchers = extras.resetCreditsAvailable {
+                    Text(L10n.voucherText(count: vouchers, language: language))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundStyle(
+                            isAccentedMode
+                                ? Color.primary
+                                : (vouchers > 0 ? Color(red: 0.26, green: 0.93, blue: 0.70) : Color.white.opacity(0.82))
+                        )
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 1.5)
+                        .background(isAccentedMode ? Color.primary.opacity(0.14) : Color.black.opacity(0.42), in: Capsule())
+                }
+            }
+
+            Spacer(minLength: 2)
 
             headerTrailingAccessory
         }
@@ -648,11 +504,15 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
     public static func syncText(for snapshot: QuotaSnapshot) -> String {
         let lang = snapshot.language.resolved()
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        return "\(L10n.string(.syncPrefix, language: lang)) \(formatter.string(from: snapshot.fetchedAt))"
+        return "\(L10n.string(.syncPrefix, language: lang)) \(widgetSyncTimeFormatter.string(from: snapshot.fetchedAt))"
     }
 }
+
+let widgetSyncTimeFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm"
+    return formatter
+}()
 
 public extension FuelRingsWidgetCanvasView where HeaderAccessory == QuotaWidgetDefaultSyncLabel {
     init(
@@ -671,7 +531,7 @@ public extension FuelRingsWidgetCanvasView where HeaderAccessory == QuotaWidgetD
         ) {
             QuotaWidgetDefaultSyncLabel(
                 text: FuelRingsWidgetCanvasView<QuotaWidgetDefaultSyncLabel>.syncText(for: snapshot),
-                compact: layout == .barMedium || layout == .gridMedium,
+                compact: layout == .gridMedium,
                 isAccentedMode: isAccentedMode
             )
         }
@@ -692,7 +552,9 @@ public struct QuotaWidgetDefaultSyncLabel: View {
     public var body: some View {
         HStack(spacing: 4) {
             Text(text)
+                .fixedSize()
             Image(systemName: "arrow.clockwise")
+                .accessibilityHidden(true)
                 .font(.system(size: compact ? 8.5 : 10, weight: .semibold))
         }
         .font(.system(size: compact ? 9.5 : 11, weight: .regular))

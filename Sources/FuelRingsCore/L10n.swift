@@ -175,7 +175,7 @@ public enum L10n {
         case .shortWindow5h: pair = ("5h 窗口", "5h Window", "5時間枠")
         case .longWindow7d: pair = ("7天窗口", "Weekly Window", "週間枠")
         case .resetSuffix: pair = ("恢复", "Reset", "回復")
-        case .voucherBadge: pair = ("重置券", "Resets", "リセット券")
+        case .voucherBadge: pair = ("重置券", "Reset Credits", "リセット券")
         case .extraBalanceBadge: pair = ("余额", "Credits", "残高")
         case .guideTitle: pair = ("如何添加到 macOS 桌面？", "Add Widget to macOS Desktop", "デスクトップへの追加方法")
         case .guideDone: pair = ("知道了", "Got it", "閉じる")
@@ -320,8 +320,8 @@ public enum L10n {
     public static func voucherText(count: Int, language: ResolvedLanguage) -> String {
         switch language {
         case .zhHans: return "重置券 \(count) 张"
-        case .en: return "\(count) Resets"
-        case .ja: return "リセット券 \(count)"
+        case .en: return "\(count) Reset Credit\(count == 1 ? "" : "s")"
+        case .ja: return "リセット券 \(count)枚"
         }
     }
 

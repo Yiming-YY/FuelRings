@@ -1,13 +1,47 @@
 import Foundation
 
 public actor QuotaAggregator {
-    private let antigravityProvider = AntigravityQuotaProvider()
-    private let claudeCodeProvider = ClaudeCodeQuotaProvider()
-    private let codexProvider = CodexQuotaProvider()
-    private var lastKnownGoodReadings: [RingID: RingReading] = [:]
+    typealias ProviderResult = (readings: [RingID: RingReading], status: ProviderStatus)
+    typealias CodexResult = (readings: [RingID: RingReading], status: ProviderStatus, extras: CodexExtras?)
+
+    private enum Source {
+        case antigravity, claudeCode, codex
+    }
+
+    private let fetchAntigravity: @Sendable (WidgetSettings, Date) async -> ProviderResult
+    private let fetchClaudeCode: @Sendable (Bool, Date) async -> ProviderResult
+    private let fetchCodex: @Sendable (String, Date) async -> CodexResult
+    private var lastKnownGoodReadings: [Source: [RingID: RingReading]] = [:]
     private var lastKnownCodexExtras: CodexExtras?
 
-    public init() {}
+    public init() {
+        self.init(
+            fetchAntigravity: { settings, now in
+                await AntigravityQuotaProvider().fetch(
+                    agyPath: settings.agyPath,
+                    oauthPath: settings.antigravityOAuthPath,
+                    customJSONPath: settings.antigravityCustomJSONPath,
+                    now: now
+                )
+            },
+            fetchClaudeCode: { allowKeychain, now in
+                await ClaudeCodeQuotaProvider().fetch(allowKeychain: allowKeychain, now: now)
+            },
+            fetchCodex: { authPath, now in
+                await CodexQuotaProvider().fetch(authPath: authPath, now: now)
+            }
+        )
+    }
+
+    init(
+        fetchAntigravity: @escaping @Sendable (WidgetSettings, Date) async -> ProviderResult,
+        fetchClaudeCode: @escaping @Sendable (Bool, Date) async -> ProviderResult,
+        fetchCodex: @escaping @Sendable (String, Date) async -> CodexResult
+    ) {
+        self.fetchAntigravity = fetchAntigravity
+        self.fetchClaudeCode = fetchClaudeCode
+        self.fetchCodex = fetchCodex
+    }
 
     public func refresh(settings: WidgetSettings, now: Date = Date()) async -> QuotaSnapshot {
         let activeCategories = RingCategory.allCases.filter { settings.enabledCategories.contains($0) }
@@ -35,27 +69,22 @@ public actor QuotaAggregator {
 
         let needClaudeCodeDirect = needClaude && (settings.claudeDataSource == .claudeCode)
 
-        async let agTask: (readings: [RingID: RingReading], status: ProviderStatus)? = needAntigravity
-            ? antigravityProvider.fetch(
-                agyPath: settings.agyPath,
-                oauthPath: settings.antigravityOAuthPath,
-                customJSONPath: settings.antigravityCustomJSONPath,
-                now: now
-            )
-            : nil
-
-        async let claudeDirectTask: (readings: [RingID: RingReading], status: ProviderStatus)? = needClaudeCodeDirect
-            ? claudeCodeProvider.fetch(allowKeychain: true, now: now)
-            : nil
-
-        async let codexTask: (readings: [RingID: RingReading], status: ProviderStatus, extras: CodexExtras?)? = needCodex
-            ? codexProvider.fetch(
-                authPath: settings.codexAuthPath,
-                now: now
-            )
-            : nil
+        async let agTask: ProviderResult? = needAntigravity ? fetchAntigravity(settings, now) : nil
+        async let claudeDirectTask: ProviderResult? = needClaudeCodeDirect ? fetchClaudeCode(true, now) : nil
+        async let codexTask: CodexResult? = needCodex ? fetchCodex(settings.codexAuthPath, now) : nil
 
         let (agResult, claudeDirectResult, codexResult) = await (agTask, claudeDirectTask, codexTask)
+
+        let hasFreshAntigravityClaude = agResult?.readings[.claude5h]?.remainingFraction != nil
+            || agResult?.readings[.claude7d]?.remainingFraction != nil
+        var claudeResult = claudeDirectResult
+        if settings.claudeDataSource == .auto && needClaude && !hasFreshAntigravityClaude {
+            // Auto uses the file or environment token without prompting for Keychain access.
+            let fallback = await fetchClaudeCode(false, now)
+            if fallback.readings.values.contains(where: { $0.remainingFraction != nil }) {
+                claudeResult = fallback
+            }
+        }
 
         var mergedReadings: [RingID: RingReading] = [:]
         var diagnostics: [ProviderStatus] = []
@@ -63,31 +92,17 @@ public actor QuotaAggregator {
         if let agResult {
             diagnostics.append(agResult.status)
             for (id, reading) in agResult.readings {
-                // If user explicitly picked Claude Code for Claude, only keep Gemini readings from Antigravity.
-                if settings.claudeDataSource == .claudeCode && id.category == .claude {
+                if id.category == .claude && claudeResult != nil {
                     continue
                 }
-                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: agResult.status)
+                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: agResult.status, source: .antigravity)
             }
         }
 
-        if let claudeDirectResult {
-            diagnostics.append(claudeDirectResult.status)
-            for (id, reading) in claudeDirectResult.readings {
-                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: claudeDirectResult.status)
-            }
-        } else if settings.claudeDataSource == .auto && needClaude {
-            let hasValidClaude = mergedReadings[.claude5h]?.remainingFraction != nil
-                || mergedReadings[.claude7d]?.remainingFraction != nil
-            if !hasValidClaude {
-                // Silent file-only fallback (no Keychain prompt in Auto mode).
-                let fallbackResult = await claudeCodeProvider.fetch(allowKeychain: false, now: now)
-                if case .ok = fallbackResult.status.state {
-                    diagnostics.append(fallbackResult.status)
-                    for (id, reading) in fallbackResult.readings {
-                        mergedReadings[id] = resolveReading(id: id, candidate: reading, status: fallbackResult.status)
-                    }
-                }
+        if let claudeResult {
+            diagnostics.append(claudeResult.status)
+            for (id, reading) in claudeResult.readings {
+                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: claudeResult.status, source: .claudeCode)
             }
         }
 
@@ -95,7 +110,7 @@ public actor QuotaAggregator {
         if let codexResult {
             diagnostics.append(codexResult.status)
             for (id, reading) in codexResult.readings {
-                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: codexResult.status)
+                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: codexResult.status, source: .codex)
             }
             if let extras = codexResult.extras {
                 lastKnownCodexExtras = extras
@@ -120,18 +135,24 @@ public actor QuotaAggregator {
         )
     }
 
-    private func resolveReading(id: RingID, candidate: RingReading, status: ProviderStatus) -> RingReading {
+    private func resolveReading(
+        id: RingID,
+        candidate: RingReading,
+        status: ProviderStatus,
+        source: Source
+    ) -> RingReading {
         if candidate.remainingFraction != nil {
-            lastKnownGoodReadings[id] = candidate
+            lastKnownGoodReadings[source, default: [:]][id] = candidate
             return candidate
         }
-        if case .error = status.state, let cached = lastKnownGoodReadings[id] {
+        if case .error = status.state, let cached = lastKnownGoodReadings[source]?[id] {
             return RingReading(
                 id: cached.id,
                 remainingFraction: cached.remainingFraction,
                 resetAt: cached.resetAt,
                 subtitleOverride: cached.subtitleOverride,
-                statusNote: "缓存值（本次刷新失败: \(candidate.statusNote ?? "")）"
+                statusNote: "缓存值（本次刷新失败: \(candidate.statusNote ?? "")）",
+                isCached: true
             )
         }
         return candidate

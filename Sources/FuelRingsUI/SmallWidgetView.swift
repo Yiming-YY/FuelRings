@@ -48,7 +48,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
 
                 if isDemo {
                     Text("DEMO")
-                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(badgeColor)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
@@ -111,16 +111,20 @@ public struct QuotaWidgetCompactTimeLabel: View {
     }
 
     public var body: some View {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        let timeString = formatter.string(from: snapshot.fetchedAt)
-        return HStack(spacing: 2.5) {
-            Text(timeString)
-            Image(systemName: "arrow.clockwise")
-                .font(.system(size: 7.5, weight: .semibold))
+        let time = widgetSyncTimeFormatter.string(from: snapshot.fetchedAt)
+        let language = snapshot.language.resolved()
+
+        return HStack(spacing: 3) {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.system(size: 8.5, weight: .semibold))
+                .accessibilityHidden(true)
+            Text(time)
         }
-        .font(.system(size: 8.5, weight: .regular))
+        .fixedSize()
+        .font(.system(size: 9, weight: .regular))
         .monospacedDigit()
-        .foregroundStyle(isAccentedMode ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.58)))
+        .foregroundStyle(isAccentedMode ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.70)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(L10n.string(.lastSync, language: language)) \(time)")
     }
 }

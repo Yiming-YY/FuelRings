@@ -290,13 +290,17 @@ public struct RingReading: Equatable, Codable, Sendable {
     public let resetAt: Date?
     public let subtitleOverride: String?
     public let statusNote: String?
+    private let cached: Bool?
+
+    public var isCached: Bool { cached == true }
 
     public init(
         id: RingID,
         remainingFraction: Double?,
         resetAt: Date? = nil,
         subtitleOverride: String? = nil,
-        statusNote: String? = nil
+        statusNote: String? = nil,
+        isCached: Bool = false
     ) {
         self.id = id
         if let remainingFraction {
@@ -307,6 +311,7 @@ public struct RingReading: Equatable, Codable, Sendable {
         self.resetAt = resetAt
         self.subtitleOverride = subtitleOverride
         self.statusNote = statusNote
+        self.cached = isCached ? true : nil
     }
 
     public var remainingPercentageInt: Int? {
@@ -427,6 +432,20 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         let cats = categories ?? activeCategories
         let targetIDs = RingID.allCases.filter { cats.contains($0.category) }
         return targetIDs.compactMap { reading(for: $0).remainingPercentageInt }.min()
+    }
+
+    public func applyingDisplaySettings(_ settings: WidgetSettings) -> QuotaSnapshot {
+        QuotaSnapshot(
+            readings: readings,
+            diagnostics: diagnostics,
+            fetchedAt: fetchedAt,
+            theme: settings.theme,
+            customColor: settings.customColor,
+            ringStyle: settings.ringStyle,
+            visibleCategories: settings.enabledCategories,
+            codexExtras: codexExtras,
+            language: settings.language
+        )
     }
 
     public func hasMeaningfulChange(comparedTo previous: QuotaSnapshot?) -> Bool {

@@ -5,12 +5,9 @@ import WidgetKit
 #endif
 
 public enum RingVisualStyle: Sendable {
-    case barMedium
-    case barExtraLarge
     case gridMedium
     case gridMediumTwoColumn
     case gridMediumSingle
-    case gridLarge
 }
 
 public struct WidgetRingView: View {
@@ -69,77 +66,7 @@ public struct WidgetRingView: View {
                 subtitleFontSize: 10,
                 spacing: 10
             )
-        case .barMedium:
-            verticalCell(
-                ringSize: 41,
-                strokeWidth: 4.5,
-                iconSize: 15.5,
-                percentFontSize: 13,
-                titleFontSize: 9.2,
-                subtitleFontSize: 8.5,
-                columnWidth: 50,
-                spacing: 6
-            )
-        case .gridLarge:
-            verticalCell(
-                ringSize: 54,
-                strokeWidth: 6.0,
-                iconSize: 20,
-                percentFontSize: 16,
-                titleFontSize: 12,
-                subtitleFontSize: 10.5,
-                columnWidth: 94,
-                spacing: 8
-            )
-        case .barExtraLarge:
-            verticalCell(
-                ringSize: 72,
-                strokeWidth: 7.5,
-                iconSize: 27,
-                percentFontSize: 21,
-                titleFontSize: 14,
-                subtitleFontSize: 12,
-                columnWidth: 106,
-                spacing: 12
-            )
         }
-    }
-
-    private func verticalCell(
-        ringSize: CGFloat,
-        strokeWidth: CGFloat,
-        iconSize: CGFloat,
-        percentFontSize: CGFloat,
-        titleFontSize: CGFloat,
-        subtitleFontSize: CGFloat,
-        columnWidth: CGFloat,
-        spacing: CGFloat
-    ) -> some View {
-        VStack(spacing: spacing) {
-            ringCircle(ringSize: ringSize, strokeWidth: strokeWidth, iconSize: iconSize)
-
-            VStack(spacing: 2) {
-                Text(percentageText)
-                    .font(.system(size: percentFontSize, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(percentTextColor)
-                    .lineLimit(1)
-
-                Text(reading.id.localizedTitle(language))
-                    .font(.system(size: titleFontSize, weight: .medium))
-                    .foregroundStyle(titleTextColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-
-                Text(subtitleText)
-                    .font(.system(size: subtitleFontSize, weight: .regular))
-                    .monospacedDigit()
-                    .foregroundStyle(subtitleTextColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-        }
-        .frame(width: columnWidth)
     }
 
     private func horizontalCell(

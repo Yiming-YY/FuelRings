@@ -23,9 +23,9 @@
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.7.1</string>
+    <string>1.7.2</string>
     <key>CFBundleVersion</key>
-    <string>17</string>
+    <string>18</string>
     <key>FuelRingsAppGroupID</key>
     <string>$(FUELRINGS_APP_GROUP_ID)</string>
     <key>LSMinimumSystemVersion</key>

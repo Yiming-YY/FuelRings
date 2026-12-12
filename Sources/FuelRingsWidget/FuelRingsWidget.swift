@@ -130,23 +130,21 @@ private struct InteractiveSyncHeaderButton: View {
 
     var body: some View {
         Button(intent: RefreshQuotaIntent()) {
-            HStack(spacing: small ? 2.5 : 4) {
-                Text(small ? smallTimeString : FuelRingsWidgetCanvasView<InteractiveSyncHeaderButton>.syncText(for: snapshot))
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: small ? 7.5 : (compact ? 8.5 : 10), weight: .semibold))
+            Group {
+                if small {
+                    QuotaWidgetCompactTimeLabel(snapshot: snapshot, isAccentedMode: isAccentedMode)
+                } else {
+                    QuotaWidgetDefaultSyncLabel(
+                        text: FuelRingsWidgetCanvasView<InteractiveSyncHeaderButton>.syncText(for: snapshot),
+                        compact: compact,
+                        isAccentedMode: isAccentedMode
+                    )
+                }
             }
-            .font(.system(size: small ? 8.5 : (compact ? 9.5 : 11), weight: .regular))
-            .monospacedDigit()
-            .foregroundStyle(isAccentedMode ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.62)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private var smallTimeString: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        return formatter.string(from: snapshot.fetchedAt)
+        .accessibilityHint(L10n.string(.refreshTooltip, language: snapshot.language.resolved()))
     }
 }
 

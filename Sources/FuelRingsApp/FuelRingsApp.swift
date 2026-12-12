@@ -15,8 +15,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
     private let notificationManager = QuotaNotificationManager()
     private let model: QuotaPopoverModel
 
-    private var lastPushedSnapshot: QuotaSnapshot?
-    private var lastWidgetReloadAt: Date = .distantPast
+    private var snapshotPublication = WidgetSnapshotPublication()
     private var pendingForcedReload = false
     private var refreshTimer: Timer?
     private var activityWatcher: ActivityWatcher?
@@ -53,7 +52,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
                     visibleCategories: loadedSettings.enabledCategories,
                     language: loadedSettings.language
                 ))
-        let initialSnapshot = Self.applyingSettings(loadedSettings, to: rawInitialSnapshot)
+        let initialSnapshot = rawInitialSnapshot.applyingDisplaySettings(loadedSettings)
 
         let insideBundle = Bundle.main.bundleURL.pathExtension == "app"
         let loginEnabled = insideBundle && (SMAppService.mainApp.status == .enabled)
@@ -245,7 +244,6 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         } else {
             refreshLaunchAtLoginState()
             model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
-            NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
     }
@@ -259,41 +257,19 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         }
 
         model.isRefreshing = true
-        let now = Date()
+        let sourceRevision = model.quotaSourceRevision
         model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
-        var updated = await aggregator.refresh(settings: model.settings, now: now)
+        let refreshed = await aggregator.refresh(settings: model.settings)
 
-        if !model.settings.hasCustomizedCategories && !model.settings.demoMode {
-            let live = ProviderDiscovery.resolvedInitialCategories(from: updated)
-            if !live.isEmpty {
-                if live != model.settings.enabledCategories {
-                    model.settings.enabledCategories = live
-                    updated = Self.applyingSettings(model.settings, to: updated)
-                }
-                model.settings.hasCustomizedCategories = true
+        let wasCustomized = model.settings.hasCustomizedCategories
+        if model.applyRefreshedSnapshot(refreshed, sourceRevision: sourceRevision) {
+            if !wasCustomized && model.settings.hasCustomizedCategories {
                 settingsStore.save(model.settings)
             }
-        }
-
-        model.snapshot = updated
-
-        do {
-            try SharedSnapshotStore.save(updated)
-        } catch {
-            NSLog("FuelRings failed to save snapshot: %@", error.localizedDescription)
-        }
-
-        notificationManager.process(snapshot: updated, settings: model.settings)
-
-        let heartbeatElapsed = now.timeIntervalSince(lastWidgetReloadAt) >= 600
-        let shouldReload = forceWidgetReload
-            || updated.hasMeaningfulChange(comparedTo: lastPushedSnapshot)
-            || heartbeatElapsed
-
-        if shouldReload {
-            lastPushedSnapshot = updated
-            lastWidgetReloadAt = now
-            WidgetCenter.shared.reloadAllTimelines()
+            pushSnapshotAndReloadWidgets(model.snapshot, forceReload: forceWidgetReload)
+            notificationManager.process(snapshot: model.snapshot, settings: model.settings)
+        } else {
+            pendingForcedReload = true
         }
 
         model.isRefreshing = false
@@ -315,29 +291,14 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         }
     }
 
-    private static func applyingSettings(_ settings: WidgetSettings, to source: QuotaSnapshot) -> QuotaSnapshot {
-        QuotaSnapshot(
-            readings: source.readings,
-            diagnostics: source.diagnostics,
-            fetchedAt: source.fetchedAt,
-            theme: settings.theme,
-            customColor: settings.customColor,
-            ringStyle: settings.ringStyle,
-            visibleCategories: settings.enabledCategories,
-            codexExtras: source.codexExtras,
-            language: settings.language
-        )
-    }
-
-    private func pushSnapshotAndReloadWidgets(_ snapshot: QuotaSnapshot) {
-        lastPushedSnapshot = snapshot
-        lastWidgetReloadAt = Date()
+    private func pushSnapshotAndReloadWidgets(_ snapshot: QuotaSnapshot, forceReload: Bool = true) {
         do {
-            try SharedSnapshotStore.save(snapshot)
+            if try snapshotPublication.publish(snapshot, forceReload: forceReload) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         } catch {
             NSLog("FuelRings failed to save snapshot: %@", error.localizedDescription)
         }
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func applyThemeSelection(theme: WidgetTheme, customColor: ThemeColor, immediateReload: Bool) {
@@ -345,7 +306,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         model.settings.customColor = customColor
         settingsStore.save(model.settings)
 
-        let updated = Self.applyingSettings(model.settings, to: model.snapshot)
+        let updated = model.snapshot.applyingDisplaySettings(model.settings)
         model.snapshot = updated
 
         paletteReloadDebounce?.cancel()
@@ -367,7 +328,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         model.settings.ringStyle = ringStyle
         settingsStore.save(model.settings)
 
-        let updated = Self.applyingSettings(model.settings, to: model.snapshot)
+        let updated = model.snapshot.applyingDisplaySettings(model.settings)
         model.snapshot = updated
         pushSnapshotAndReloadWidgets(updated)
     }
@@ -387,7 +348,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         model.settings.hasCustomizedCategories = true
         settingsStore.save(model.settings)
 
-        let updated = Self.applyingSettings(model.settings, to: model.snapshot)
+        let updated = model.snapshot.applyingDisplaySettings(model.settings)
         model.snapshot = updated
         updateStatusItemAppearance()
         pushSnapshotAndReloadWidgets(updated)
@@ -409,7 +370,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         model.settings.language = language
         settingsStore.save(model.settings)
 
-        let updated = Self.applyingSettings(model.settings, to: model.snapshot)
+        let updated = model.snapshot.applyingDisplaySettings(model.settings)
         model.snapshot = updated
         pushSnapshotAndReloadWidgets(updated)
     }
