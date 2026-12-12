@@ -17,8 +17,8 @@ extension QuotaMenuPopoverView {
                 HollowRingPaletteSectionView(
                     theme: $model.settings.theme,
                     customColor: $model.settings.customColor,
-                    ringDiameter: 102,
-                    ringWidth: 14,
+                    ringDiameter: 96,
+                    ringWidth: 13.5,
                     language: language
                 ) { commitNow in
                     actions.onThemeChange(model.settings.theme, model.settings.customColor, commitNow)

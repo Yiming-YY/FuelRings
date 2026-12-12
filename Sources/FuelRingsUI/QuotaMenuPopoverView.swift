@@ -82,7 +82,7 @@ public struct QuotaMenuPopoverView: View {
                     Spacer(minLength: 0)
                 }
             } else {
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical, showsIndicators: true) {
                     content()
                         .padding(.bottom, 10)
                 }

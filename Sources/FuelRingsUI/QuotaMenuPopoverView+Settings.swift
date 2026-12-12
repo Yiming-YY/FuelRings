@@ -453,8 +453,10 @@ extension QuotaMenuPopoverView {
     }
 
     private var appVersionBadgeText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.8.0"
-        return "FuelRings v\(version)"
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.8.1"
+        let build = info?["CFBundleVersion"] as? String ?? "23"
+        return "FuelRings v\(version) (\(build))"
     }
 
     private func agySummaryText(language: ResolvedLanguage) -> String {

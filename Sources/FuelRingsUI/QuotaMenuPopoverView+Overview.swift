@@ -6,7 +6,7 @@ extension QuotaMenuPopoverView {
         let now = Date()
         let categories = activeEnabledCategories
 
-        return VStack(spacing: 10) {
+        return VStack(spacing: 8) {
             statusAlertBanners(for: categories, language: language)
 
             if !model.settings.hasDismissedDesktopGuide {
@@ -21,7 +21,7 @@ extension QuotaMenuPopoverView {
                 singleProviderSpotlightCard(for: single, now: now, language: language)
             } else {
                 // Exact reset timestamps & Codex reset voucher breakdown
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     ForEach(categories) { category in
                         providerDetailCard(for: category, now: now, language: language)
                     }
@@ -291,7 +291,7 @@ extension QuotaMenuPopoverView {
         let shortReading = model.snapshot.reading(for: category.shortWindowID)
         let longReading = model.snapshot.reading(for: category.longWindowID)
 
-        return VStack(spacing: 9) {
+        return VStack(spacing: 7) {
             HStack(spacing: 7) {
                 categoryGlyph(category, size: 13, color: shortColor)
 
@@ -360,7 +360,8 @@ extension QuotaMenuPopoverView {
                 language: language
             )
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9.5)
         .background(Color.white.opacity(0.095), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)

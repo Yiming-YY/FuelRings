@@ -22,7 +22,7 @@
 
 - **Apple 健身圆环质感额度环**：原生 Small / Medium 桌面小组件，单厂商或多厂商自动适配，可切换独立环与同心双环（外圈 7 天周窗口，内圈 5 小时窗口）。
 - **自动 / 浅色 / 深色 / 自定义四种背景模式**：支持自动跟随 macOS 深浅色外观、苹果日历风格纯白卡片、经典深色卡片，以及圆环色盘与预设色调 DIY。
-- **菜单栏弹窗与快捷反馈**：展示精确到本地时刻的恢复时间、Codex 套餐与重置券数量、低额度与恢复通知，并在 **设置** 底部内置 GitHub Issue Bug 反馈与功能建议入口。
+- **菜单栏弹窗与快捷反馈**：提供数据源诊断、精确到本地时刻的恢复时间、Codex 套餐与重置券数量、低额度与恢复通知，并在 **设置** 底部内置 GitHub Issue Bug 反馈与功能建议入口。
 - **零配置自动发现与三语界面**：首次启动自动探测已配置的 AI 工具，界面支持跟随系统或手动切换简体中文、英语和日语。
 
 <p align="center">
@@ -47,7 +47,7 @@ cd FuelRings
 ./scripts/install_app.sh
 ```
 
-构建脚本会识别本地 Apple Development 签名身份。安装脚本会校验签名、注册小组件并启动 FuelRings。右键桌面，选择 **编辑小组件**，搜索 **FuelRings**，添加中号 **AI 额度** 或小号 **AI 额度 · 单环**。
+构建脚本会识别本地 Apple Development 签名身份。安装脚本会校验签名、注册小组件并启动 FuelRings。右键桌面，选择 **编辑小组件**，搜索 **FuelRings**，添加中号 **AI 额度** 或小号 **AI 额度 · 单厂双环**。
 
 ## 隐私与本地审计
 
@@ -55,7 +55,7 @@ FuelRings 不收集遥测，也不使用代理服务器。额度请求直接发�
 
 | 组件 | 本地读取 | 网络访问 | 源码 |
 | --- | --- | --- | --- |
-| Antigravity（Claude、Gemini） | 优先读取 `~/.config/fuel-rings/antigravity.json`，再尝试已安装的 `agy -p "/usage" --output-format json`。直接 OAuth 回退使用 `ANTIGRAVITY_OAUTH_TOKEN` 或 `~/.gemini/oauth_creds.json`。 | 直连 `cloudcode-pa.googleapis.com` 和 `daily-cloudcode-pa.googleapis.com`。已安装的 CLI 自行管理连接。 | [AntigravityQuotaProvider.swift](Sources/FuelRingsCore/Providers/AntigravityQuotaProvider.swift) |
+| Antigravity（Claude、Gemini） | 优先读取 `~/.config/fuel-rings/antigravity.json`，再尝试 `AGY_PATH` 或已安装的 `agy -p "/usage" --output-format json`。直接 OAuth 回退使用 `ANTIGRAVITY_OAUTH_TOKEN` 或 `~/.gemini/oauth_creds.json`。 | 直连 `cloudcode-pa.googleapis.com` 和 `daily-cloudcode-pa.googleapis.com`。已安装的 CLI 自行管理连接。 | [AntigravityQuotaProvider.swift](Sources/FuelRingsCore/Providers/AntigravityQuotaProvider.swift) |
 | Claude Code | 读取 `CLAUDE_CODE_OAUTH_TOKEN` 或 `~/.claude/.credentials.json`。仅在显式选择 **Claude Code** 作为数据源时，才可能查询钥匙串条目 `Claude Code-credentials`。 | `api.anthropic.com/api/oauth/usage`（实验性 OAuth 接口）。 | [ClaudeCodeQuotaProvider.swift](Sources/FuelRingsCore/Providers/ClaudeCodeQuotaProvider.swift) |
 | OpenAI Codex | 读取 `~/.codex/auth.json` 或 `CODEX_AUTH_PATH` 指定的文件，有已登录账号 ID 时随请求发送。 | `chatgpt.com/backend-api/wham/usage`（内部接口）。 | [CodexQuotaProvider.swift](Sources/FuelRingsCore/Providers/CodexQuotaProvider.swift) |
 | 活动触发刷新 | 检查 Codex 历史和 SQLite 文件、Claude 凭证和项目、Antigravity CLI 会话和日志、Antigravity 桌面应用的 `DIPS-wal`。活动监控只读取修改时间等文件元数据。 | 无。 | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |

@@ -729,6 +729,49 @@ final class FuelRingsCoreTests: XCTestCase {
             L10n.localizedDiagnosticMessage("未检测到 agy 或 ~/.gemini/oauth_creds.json", language: .en),
             "agy CLI or ~/.gemini/oauth_creds.json not found"
         )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("无效响应", language: .en),
+            "Invalid network response"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("无法获取额度", language: .ja),
+            "クォータを取得できません"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("oauth_creds.json 中缺少 access_token", language: .en),
+            "Missing access_token in oauth_creds.json"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("auth.json 中缺少 access_token", language: .ja),
+            "auth.json に access_token がありません"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("未找到 Claude Code OAuth Token", language: .en),
+            "Claude Code OAuth token not found"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("Antigravity JSON 格式无法解析", language: .en),
+            "Unable to parse Antigravity JSON"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("Claude Code 返回格式无法解析", language: .ja),
+            "Claude Code の応答を解析できません"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("Codex 返回 JSON 格式无法解析", language: .en),
+            "Unable to parse Codex JSON response"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("agy 执行失败: 退出码 127", language: .en),
+            "agy failed: exit code 127"
+        )
+        XCTAssertEqual(
+            L10n.localizedDiagnosticMessage("agy 执行失败: 退出码 127", language: .ja),
+            "agy 実行エラー: 終了コード 127"
+        )
+        XCTAssertEqual(L10n.lowThresholdPill(percent: 20, language: .zhHans), "≤ 20%")
+        XCTAssertEqual(L10n.lowThresholdPill(percent: 20, language: .en), "≤ 20%")
+        XCTAssertEqual(L10n.lowThresholdPill(percent: 20, language: .ja), "20%以下")
         XCTAssertEqual(L10n.localizedSubtitleOverride("格式错误", language: .en), "Bad Format")
         XCTAssertEqual(L10n.localizedSubtitleOverride("格式错误", language: .ja), "形式エラー")
         XCTAssertEqual(L10n.localizedSubtitleOverride("同步失败", language: .en), "Sync Error")
@@ -745,6 +788,15 @@ final class FuelRingsCoreTests: XCTestCase {
         let decodedLegacy = try JSONDecoder().decode(WidgetSettings.self, from: legacyJSON)
         XCTAssertEqual(decodedLegacy.backgroundMode, .custom)
 
+        // Unknown future backgroundMode values safely fall back to .custom instead of failing the payload.
+        let unknownSettingsJSON = Data(#"{"theme":"sunsetPlum","backgroundMode":"adaptiveWallpaper"}"#.utf8)
+        let decodedUnknownSettings = try JSONDecoder().decode(WidgetSettings.self, from: unknownSettingsJSON)
+        XCTAssertEqual(decodedUnknownSettings.backgroundMode, .custom)
+
+        let unknownSnapshotJSON = Data(#"{"readings":[],"diagnostics":[],"fetchedAt":0,"backgroundMode":"futureMode"}"#.utf8)
+        let decodedUnknownSnapshot = try JSONDecoder().decode(QuotaSnapshot.self, from: unknownSnapshotJSON)
+        XCTAssertEqual(decodedUnknownSnapshot.backgroundMode, .custom)
+
         var updatedSettings = fresh
         updatedSettings.backgroundMode = .light
         let snapAuto = DemoData.snapshot(backgroundMode: .auto)
@@ -752,5 +804,38 @@ final class FuelRingsCoreTests: XCTestCase {
         XCTAssertEqual(snapLight.backgroundMode, .light)
         XCTAssertTrue(snapLight.hasMeaningfulChange(comparedTo: snapAuto))
         XCTAssertFalse(snapLight.hasMeaningfulChange(comparedTo: snapLight))
+    }
+
+    func testJapaneseFullRecoveryAlertOmitsExtraSpace() {
+        let suiteName = "FuelRingsAlertJATest-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let evaluator = QuotaAlertEvaluator(userDefaults: defaults)
+        let settings = WidgetSettings(
+            demoMode: false,
+            enabledCategories: [.claude],
+            fullRecoveryAlertEnabled: true,
+            language: .ja
+        )
+
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let firstSnap = QuotaSnapshot(
+            readings: [.claude5h: RingReading(id: .claude5h, remainingFraction: 0.93, resetAt: now.addingTimeInterval(3600))],
+            diagnostics: [],
+            fetchedAt: now,
+            visibleCategories: [.claude]
+        )
+        XCTAssertTrue(evaluator.evaluate(snapshot: firstSnap, settings: settings, now: now).isEmpty)
+
+        let restoredSnap = QuotaSnapshot(
+            readings: [.claude5h: RingReading(id: .claude5h, remainingFraction: 1.0, resetAt: nil, subtitleOverride: "满额")],
+            diagnostics: [],
+            fetchedAt: now,
+            visibleCategories: [.claude]
+        )
+        let events = evaluator.evaluate(snapshot: restoredSnap, settings: settings, now: now)
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].body, "Claude 5hが 100% に回復しました")
     }
 }

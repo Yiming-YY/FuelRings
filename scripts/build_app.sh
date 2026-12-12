@@ -4,7 +4,20 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "ERROR: python3 is required to generate FuelRings.xcodeproj and inspect signing certificates." >&2
+  exit 1
+fi
+
+if [ -z "${DEVELOPER_DIR:-}" ]; then
+  SELECTED_DIR="$(xcode-select -p 2>/dev/null || true)"
+  if [[ "$SELECTED_DIR" == *.app/Contents/Developer* ]] && [ -d "$SELECTED_DIR" ]; then
+    DEVELOPER_DIR="$SELECTED_DIR"
+  else
+    DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+  fi
+fi
+export DEVELOPER_DIR
 export BUNDLE_ID_PREFIX="${BUNDLE_ID_PREFIX:-com.fuelrings}"
 
 if [ -z "${CODE_SIGN_IDENTITY:-}" ]; then
@@ -12,7 +25,41 @@ if [ -z "${CODE_SIGN_IDENTITY:-}" ]; then
 fi
 
 if [ -z "${DEVELOPMENT_TEAM:-}" ] && [ -n "${CODE_SIGN_IDENTITY:-}" ]; then
-  DEVELOPMENT_TEAM="$(security find-certificate -a -Z -p -c "Apple Development" | awk -v h="$CODE_SIGN_IDENTITY" 'BEGIN{found=0} $0 ~ h {found=1} found && /BEGIN CERTIFICATE/{p=1} p{print} found && /END CERTIFICATE/{exit}' | openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null | sed -n 's/.*OU=\([A-Z0-9]*\).*/\1/p' | head -n 1 || true)"
+  DEVELOPMENT_TEAM="$(python3 - "$CODE_SIGN_IDENTITY" <<'PYTHON' || true
+import re
+import subprocess
+import sys
+
+identity = sys.argv[1].strip().lower()
+raw = subprocess.check_output(
+    ["security", "find-certificate", "-a", "-Z", "-p", "-c", "Apple Development"],
+    text=True,
+    stderr=subprocess.DEVNULL,
+)
+
+for block in re.split(r"(?=SHA-1 hash:\s*[0-9A-Fa-f]+)", raw):
+    sha_match = re.search(r"SHA-1 hash:\s*([0-9A-Fa-f]+)", block)
+    pem_match = re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", block, re.S)
+    if not pem_match:
+        continue
+    sha = sha_match.group(1).lower() if sha_match else ""
+    pem = pem_match.group(0)
+    try:
+        subject = subprocess.check_output(
+            ["openssl", "x509", "-noout", "-subject", "-nameopt", "RFC2253"],
+            input=pem,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except subprocess.CalledProcessError:
+        continue
+    if identity == sha or identity in subject.lower():
+        ou_match = re.search(r"OU=([A-Z0-9]+)", subject)
+        if ou_match:
+            print(ou_match.group(1))
+            sys.exit(0)
+PYTHON
+)"
 fi
 
 if [ -z "${CODE_SIGN_IDENTITY:-}" ] || [ -z "${DEVELOPMENT_TEAM:-}" ]; then

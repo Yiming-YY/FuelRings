@@ -205,7 +205,8 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
 
     private func updateStatusItemAppearance() {
         guard let button = statusItem.button else { return }
-        button.toolTip = "FuelRings · AI Quota Widget"
+        let lang = model.settings.language.resolved()
+        button.toolTip = L10n.string(.statusBarTooltip, language: lang)
         button.action = #selector(togglePopover(_:))
         button.target = self
         button.imagePosition = .imageLeading

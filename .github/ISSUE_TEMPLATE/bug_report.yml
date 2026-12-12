@@ -6,11 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting an issue! **Never paste OAuth tokens, Keychain secrets, or `~/.codex/auth.json` contents.**
+        Thanks for reporting an issue! **Never paste OAuth tokens, Keychain secrets, `~/.codex/auth.json`, `~/.claude/.credentials.json`, or `~/.gemini/oauth_creds.json` contents.**
   - type: dropdown
     id: provider
     attributes:
       label: Affected AI Provider(s)
+      multiple: true
       options:
         - Antigravity (Claude / Gemini)
         - Claude Code
@@ -22,7 +23,7 @@ body:
     id: versions
     attributes:
       label: macOS & FuelRings Version
-      placeholder: e.g. macOS 15.3 / FuelRings v1.8.0 (19)
+      placeholder: e.g. macOS 15.3 / FuelRings v1.8.1 (23)
     validations:
       required: true
   - type: textarea

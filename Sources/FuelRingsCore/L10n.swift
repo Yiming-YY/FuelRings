@@ -158,6 +158,7 @@ public enum L10n {
         case feedbackDesc
         case reportBugButton
         case suggestFeatureButton
+        case statusBarTooltip
     }
 
     private static func pick(_ zhHans: String, _ en: String, _ ja: String, for language: ResolvedLanguage) -> String {
@@ -240,7 +241,7 @@ public enum L10n {
         case .min5: pair = ("5分", "5m", "5分")
         case .menuBarDisplay: pair = ("菜单栏显示", "Menu Bar Indicator", "メニューバー表示")
         case .menuBarIconOnly: pair = ("仅图标", "Icon", "アイコン")
-        case .menuBarLowDot: pair = ("低额橙点", "Low Dot", "警告ドット")
+        case .menuBarLowDot: pair = ("低额橙点", "Alert Dot", "警告ドット")
         case .languageLabel: pair = ("界面语言", "Language", "言語")
         case .langSystem: pair = ("跟随系统", "Auto", "自動")
         case .sectionProviders: pair = ("显示厂商", "Providers", "表示プロバイダー")
@@ -254,7 +255,7 @@ public enum L10n {
         case .lowQuotaAlertDesc: pair = (
             "任一启用窗口跌破阈值时发送系统通知",
             "Notify when any enabled window drops below threshold",
-            "有効な枠がしきい値を下回った時に通知"
+            "表示中のいずれかの枠がしきい値以下になった時に通知"
         )
         case .belowPercent: pair = ("低于", "Under", "以下")
         case .fullRecoveryAlert: pair = ("满血恢复提醒", "Full Recovery Alert", "満額回復通知")
@@ -342,7 +343,7 @@ public enum L10n {
         case .bgModeDarkDesc: pair = (
             "纯净深炭黑卡片，减少夜间炫光，突出能量圆环",
             "Pure deep charcoal surface that makes the energy rings pop",
-            "純黒チャコール背景でエネルギーリングを際立たせます"
+            "深みのあるチャコール背景でエネルギーリングを際立たせます"
         )
         case .bgModeCustomHint: pair = (
             "自由调色或使用六款渐变主题色",
@@ -357,6 +358,11 @@ public enum L10n {
         )
         case .reportBugButton: pair = ("报告 Bug", "Report a Bug", "バグを報告")
         case .suggestFeatureButton: pair = ("功能建议", "Suggest a Feature", "機能を提案")
+        case .statusBarTooltip: pair = (
+            "FuelRings · AI 额度小组件",
+            "FuelRings · AI Quota Widget",
+            "FuelRings · AI クォータウィジェット"
+        )
         }
         return pick(pair.0, pair.1, pair.2, for: language)
     }
@@ -371,8 +377,8 @@ public enum L10n {
 
     public static func lowThresholdPill(percent: Int, language: ResolvedLanguage) -> String {
         switch language {
-        case .zhHans: return "低于 \(percent)%"
-        case .en: return "< \(percent)%"
+        case .zhHans: return "≤ \(percent)%"
+        case .en: return "≤ \(percent)%"
         case .ja: return "\(percent)%以下"
         }
     }
@@ -396,6 +402,9 @@ public enum L10n {
     public static func localizedDiagnosticMessage(_ raw: String, language: ResolvedLanguage) -> String {
         guard language != .zhHans else { return raw }
 
+        if raw == "未找到 Claude Code OAuth Token" {
+            return pick(raw, "Claude Code OAuth token not found", "Claude Code の OAuth トークンが見つかりません", for: language)
+        }
         if raw.hasPrefix("未检测到 agy 或 ") {
             let path = String(raw.dropFirst("未检测到 agy 或 ".count))
             return pick("未检测到 agy 或 \(path)", "agy CLI or \(path) not found", "agy または \(path) が見つかりません", for: language)
@@ -422,8 +431,32 @@ public enum L10n {
         if raw == "OAuth Token 已过期，请重新登录" {
             return pick(raw, "OAuth token expired. Please sign in again", "OAuth トークンの期限切れです。再ログインしてください", for: language)
         }
-        if raw == "无效网络响应" {
+        if raw == "无效响应" || raw == "无效网络响应" {
             return pick(raw, "Invalid network response", "無効なネットワーク応答", for: language)
+        }
+        if raw == "无法获取额度" {
+            return pick(raw, "Unable to fetch quota", "クォータを取得できません", for: language)
+        }
+        if raw == "oauth_creds.json 中缺少 access_token" {
+            return pick(raw, "Missing access_token in oauth_creds.json", "oauth_creds.json に access_token がありません", for: language)
+        }
+        if raw == "auth.json 中缺少 access_token" {
+            return pick(raw, "Missing access_token in auth.json", "auth.json に access_token がありません", for: language)
+        }
+        if raw == "Antigravity JSON 格式无法解析" {
+            return pick(raw, "Unable to parse Antigravity JSON", "Antigravity JSON を解析できません", for: language)
+        }
+        if raw == "Claude Code 返回格式无法解析" {
+            return pick(raw, "Unable to parse Claude Code response", "Claude Code の応答を解析できません", for: language)
+        }
+        if raw == "Codex 返回 JSON 格式无法解析" {
+            return pick(raw, "Unable to parse Codex JSON response", "Codex の JSON 応答を解析できません", for: language)
+        }
+        if raw.hasPrefix("agy 执行失败: ") {
+            let detail = String(raw.dropFirst("agy 执行失败: ".count))
+            let enDetail = detail.replacingOccurrences(of: "退出码 ", with: "exit code ")
+            let jaDetail = detail.replacingOccurrences(of: "退出码 ", with: "終了コード ")
+            return pick(raw, "agy failed: \(enDetail)", "agy 実行エラー: \(jaDetail)", for: language)
         }
         if raw == "自定义 JSON 解析失败" {
             return pick(raw, "Failed to parse custom JSON", "カスタム JSON の解析に失敗", for: language)

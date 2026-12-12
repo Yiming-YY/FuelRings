@@ -113,11 +113,13 @@ public final class QuotaAlertEvaluator: @unchecked Sendable {
                let prev = previousPct,
                prev < 100 && pct == 100 {
                 let ringName = id.localizedTitle(lang)
+                let suffix = L10n.string(.alertFullBodySuffix, language: lang)
+                let body = lang == .ja ? "\(ringName)\(suffix)" : "\(ringName) \(suffix)"
                 events.append(
                     QuotaNotificationEvent(
                         id: "full-\(id.rawValue)-\(Int(now.timeIntervalSince1970))",
                         title: L10n.string(.alertFullTitle, language: lang),
-                        body: "\(ringName) \(L10n.string(.alertFullBodySuffix, language: lang))"
+                        body: body
                     )
                 )
             }

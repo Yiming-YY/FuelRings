@@ -98,20 +98,29 @@ public struct HollowHueRingView: View {
                 Circle()
                     .strokeBorder(Color.white.opacity(0.24), lineWidth: 1)
 
-                VStack(spacing: 2) {
+                if diameter <= 112 {
                     Text(displayColor.hexString)
-                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 11.0, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Color.white.opacity(0.95))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.85)
+                        .padding(.horizontal, 4)
+                } else {
+                    VStack(spacing: 2) {
+                        Text(displayColor.hexString)
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.95))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
 
-                    Text(themeName)
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.70))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        Text(themeName)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.70))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .padding(.horizontal, 6)
                 }
-                .padding(.horizontal, 6)
             }
             .frame(width: centerDiameter, height: centerDiameter)
             .shadow(color: Color.black.opacity(0.32), radius: 8, x: 0, y: 3)
@@ -192,7 +201,7 @@ public struct HollowRingPaletteSectionView: View {
         let presetSize: CGFloat = isCompact ? 22 : 25
         let presetOuter: CGFloat = isCompact ? 26 : 30
 
-        VStack(spacing: isCompact ? 5.5 : 8) {
+        VStack(spacing: isCompact ? 5.0 : 8) {
             HollowHueRingView(
                 color: Binding(
                     get: { color },
@@ -209,7 +218,7 @@ public struct HollowRingPaletteSectionView: View {
                 onChanged(true)
             }
 
-            VStack(spacing: isCompact ? 4 : 6) {
+            VStack(spacing: isCompact ? 3.5 : 6) {
                 // Saturation slider
                 HStack(spacing: 10) {
                     Text(L10n.string(.saturationLabel, language: language))
@@ -267,6 +276,14 @@ public struct HollowRingPaletteSectionView: View {
                 }
             }
             .padding(.horizontal, 4)
+
+            if isCompact {
+                Text(theme.localizedName(language))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.76))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
 
             // 6 Circular preset swatches
             HStack(spacing: isCompact ? 12 : 14) {
