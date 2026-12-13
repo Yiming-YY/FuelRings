@@ -196,8 +196,7 @@ private struct InteractiveSyncHeaderButton: View {
                     )
                 }
             }
-            .contentShape(Rectangle())
-            .invalidatableContent()
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityHint(L10n.string(.refreshTooltip, language: snapshot.language.resolved()))

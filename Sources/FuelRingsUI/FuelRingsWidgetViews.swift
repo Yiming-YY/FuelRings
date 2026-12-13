@@ -738,8 +738,8 @@ public struct QuotaWidgetDefaultSyncLabel: View {
         .font(.system(size: compact ? 9.5 : 11, weight: .regular))
         .monospacedDigit()
         .foregroundStyle(style.foreground)
-        .padding(.horizontal, 5.5)
-        .padding(.vertical, 2)
+        .padding(.horizontal, 6.5)
+        .padding(.vertical, 2.5)
         .background(style.fill, in: Capsule())
     }
 }

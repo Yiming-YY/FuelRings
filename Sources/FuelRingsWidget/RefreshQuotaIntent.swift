@@ -5,6 +5,7 @@ import FuelRingsCore
 struct RefreshQuotaIntent: AppIntent {
     static let title: LocalizedStringResource = "Refresh AI Quotas"
     static let description = IntentDescription("Trigger FuelRings to sync live quotas immediately.")
+    static let openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult {
         try? SharedSnapshotStore.writeRefreshTrigger(now: Date())
