@@ -3,6 +3,7 @@ import Foundation
 public enum SharedSnapshotStore {
     public static let fileName = "snapshot.json"
     public static let triggerFileName = "refresh.trigger"
+    public static let manualSyncCompletedFileName = "manual_sync_completed.txt"
     public static let smallPageFileName = "small_page.txt"
     public static let fallbackAppGroupID = "com.fuelrings.shared"
 
@@ -41,16 +42,43 @@ public enum SharedSnapshotStore {
     }
 
     public static func writeRefreshTrigger(directoryURL: URL? = nil, now: Date = Date()) throws {
-        let dir = directoryURL ?? containerDirectoryURL()
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let content = formatter.string(from: now)
-        try Data(content.utf8).write(to: triggerFileURL(directoryURL: dir), options: .atomic)
+        try writeTimestamp(now, to: triggerFileURL(directoryURL: directoryURL))
     }
 
     public static func readRefreshTriggerDate(directoryURL: URL? = nil) -> Date? {
-        let fileURL = triggerFileURL(directoryURL: directoryURL)
+        readTimestamp(from: triggerFileURL(directoryURL: directoryURL))
+    }
+
+    public static func clearRefreshTrigger(directoryURL: URL? = nil) {
+        try? FileManager.default.removeItem(at: triggerFileURL(directoryURL: directoryURL))
+    }
+
+    public static func manualSyncCompletedFileURL(directoryURL: URL? = nil) -> URL {
+        let dir = directoryURL ?? containerDirectoryURL()
+        return dir.appendingPathComponent(manualSyncCompletedFileName, isDirectory: false)
+    }
+
+    public static func writeManualSyncCompleted(directoryURL: URL? = nil, now: Date = Date()) throws {
+        try writeTimestamp(now, to: manualSyncCompletedFileURL(directoryURL: directoryURL))
+    }
+
+    public static func readManualSyncCompletedDate(directoryURL: URL? = nil) -> Date? {
+        readTimestamp(from: manualSyncCompletedFileURL(directoryURL: directoryURL))
+    }
+
+    public static func clearManualSyncCompleted(directoryURL: URL? = nil) {
+        try? FileManager.default.removeItem(at: manualSyncCompletedFileURL(directoryURL: directoryURL))
+    }
+
+    private static func writeTimestamp(_ date: Date, to fileURL: URL) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let content = formatter.string(from: date)
+        try Data(content.utf8).write(to: fileURL, options: .atomic)
+    }
+
+    private static func readTimestamp(from fileURL: URL) -> Date? {
         if let content = try? String(contentsOf: fileURL, encoding: .utf8) {
             let value = content.trimmingCharacters(in: .whitespacesAndNewlines)
             let formatter = ISO8601DateFormatter()

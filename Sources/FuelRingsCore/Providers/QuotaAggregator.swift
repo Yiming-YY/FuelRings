@@ -43,13 +43,14 @@ public actor QuotaAggregator {
         self.fetchCodex = fetchCodex
     }
 
-    public func refresh(settings: WidgetSettings, now: Date = Date()) async -> QuotaSnapshot {
+    public func refresh(settings: WidgetSettings, now: Date? = nil) async -> QuotaSnapshot {
+        let startNow = now ?? Date()
         let activeCategories = RingCategory.allCases.filter { settings.enabledCategories.contains($0) }
         let effectiveCategories = activeCategories.isEmpty ? RingCategory.allCases : activeCategories
 
         if settings.demoMode {
             return DemoData.snapshot(
-                now: now,
+                now: startNow,
                 theme: settings.theme,
                 backgroundMode: settings.backgroundMode,
                 customColor: settings.customColor,
@@ -70,9 +71,9 @@ public actor QuotaAggregator {
 
         let needClaudeCodeDirect = needClaude && (settings.claudeDataSource == .claudeCode)
 
-        async let agTask: ProviderResult? = needAntigravity ? fetchAntigravity(settings, now) : nil
-        async let claudeDirectTask: ProviderResult? = needClaudeCodeDirect ? fetchClaudeCode(true, now) : nil
-        async let codexTask: CodexResult? = needCodex ? fetchCodex(settings.codexAuthPath, now) : nil
+        async let agTask: ProviderResult? = needAntigravity ? fetchAntigravity(settings, startNow) : nil
+        async let claudeDirectTask: ProviderResult? = needClaudeCodeDirect ? fetchClaudeCode(true, startNow) : nil
+        async let codexTask: CodexResult? = needCodex ? fetchCodex(settings.codexAuthPath, startNow) : nil
 
         let (agResult, claudeDirectResult, codexResult) = await (agTask, claudeDirectTask, codexTask)
 
@@ -81,12 +82,13 @@ public actor QuotaAggregator {
         var claudeResult = claudeDirectResult
         if settings.claudeDataSource == .auto && needClaude && !hasFreshAntigravityClaude {
             // Auto uses the file or environment token without prompting for Keychain access.
-            let fallback = await fetchClaudeCode(false, now)
+            let fallback = await fetchClaudeCode(false, startNow)
             if fallback.readings.values.contains(where: { $0.remainingFraction != nil }) {
                 claudeResult = fallback
             }
         }
 
+        let fetchedNow = now ?? Date()
         var mergedReadings: [RingID: RingReading] = [:]
         var diagnostics: [ProviderStatus] = []
 
@@ -126,7 +128,7 @@ public actor QuotaAggregator {
         return QuotaSnapshot(
             readings: mergedReadings,
             diagnostics: diagnostics,
-            fetchedAt: now,
+            fetchedAt: fetchedNow,
             theme: settings.theme,
             backgroundMode: settings.backgroundMode,
             customColor: settings.customColor,

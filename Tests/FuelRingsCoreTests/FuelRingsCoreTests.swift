@@ -418,39 +418,54 @@ final class FuelRingsCoreTests: XCTestCase {
         try Data("invalid timestamp".utf8).write(to: triggerURL)
         try FileManager.default.setAttributes([.modificationDate: legacyDate], ofItemAtPath: triggerURL.path)
         XCTAssertEqual(SharedSnapshotStore.readRefreshTriggerDate(directoryURL: tempDir), legacyDate)
+
+        SharedSnapshotStore.clearRefreshTrigger(directoryURL: tempDir)
+        XCTAssertNil(SharedSnapshotStore.readRefreshTriggerDate(directoryURL: tempDir))
+
+        XCTAssertNil(SharedSnapshotStore.readManualSyncCompletedDate(directoryURL: tempDir))
+        try SharedSnapshotStore.writeManualSyncCompleted(directoryURL: tempDir, now: triggerNow)
+        let completedAt = try XCTUnwrap(SharedSnapshotStore.readManualSyncCompletedDate(directoryURL: tempDir))
+        XCTAssertEqual(completedAt.timeIntervalSince(triggerNow), 0, accuracy: 0.001)
+        XCTAssertNil(SharedSnapshotStore.readRefreshTriggerDate(directoryURL: tempDir))
+
+        let completedURL = SharedSnapshotStore.manualSyncCompletedFileURL(directoryURL: tempDir)
+        try Data(legacyValue.utf8).write(to: completedURL)
+        XCTAssertEqual(SharedSnapshotStore.readManualSyncCompletedDate(directoryURL: tempDir), legacyDate)
+
+        try Data("invalid timestamp".utf8).write(to: completedURL)
+        try FileManager.default.setAttributes([.modificationDate: legacyDate], ofItemAtPath: completedURL.path)
+        XCTAssertEqual(SharedSnapshotStore.readManualSyncCompletedDate(directoryURL: tempDir), legacyDate)
+
+        SharedSnapshotStore.clearManualSyncCompleted(directoryURL: tempDir)
+        XCTAssertNil(SharedSnapshotStore.readManualSyncCompletedDate(directoryURL: tempDir))
     }
 
     func testWidgetSyncVisualStateResolution() {
         let base = Date(timeIntervalSince1970: 1_797_000_000)
         func resolve(
-            fetched: TimeInterval = 0,
-            modified: TimeInterval? = nil,
-            trigger: TimeInterval? = 10,
+            trigger: TimeInterval? = nil,
+            completed: TimeInterval? = nil,
             now: TimeInterval
         ) -> WidgetSyncVisualState {
             WidgetSyncVisualState.resolve(
-                snapshotFetchedAt: base.addingTimeInterval(fetched),
-                snapshotModifiedAt: modified.map { base.addingTimeInterval($0) },
                 triggerDate: trigger.map { base.addingTimeInterval($0) },
+                manualSyncCompletedAt: completed.map { base.addingTimeInterval($0) },
                 now: base.addingTimeInterval(now)
             )
         }
 
-        XCTAssertEqual(resolve(trigger: nil, now: 0), .idle)
-        XCTAssertEqual(resolve(now: 8.875), .idle)
-        XCTAssertEqual(resolve(now: 9), .syncing)
-        XCTAssertEqual(resolve(now: 10), .syncing)
-        XCTAssertEqual(resolve(now: 19.875), .syncing)
-        XCTAssertEqual(resolve(now: 20), .idle)
+        XCTAssertEqual(resolve(now: 0), .idle)
+        XCTAssertEqual(resolve(trigger: 10, now: 8.875), .idle)
+        XCTAssertEqual(resolve(trigger: 10, now: 9), .syncing)
+        XCTAssertEqual(resolve(trigger: 10, now: 29.875), .syncing)
+        XCTAssertEqual(resolve(trigger: 10, now: 30), .idle)
 
-        XCTAssertEqual(resolve(fetched: 10, now: 10), .updated)
-        XCTAssertEqual(resolve(modified: 11, now: 9.875), .idle)
-        XCTAssertEqual(resolve(modified: 11, now: 10), .updated)
-        XCTAssertEqual(resolve(modified: 11, now: 13.875), .updated)
-        XCTAssertEqual(resolve(modified: 11, now: 14), .idle)
-        XCTAssertEqual(resolve(fetched: 11, modified: 9, now: 11), .updated)
-        XCTAssertEqual(resolve(fetched: 40, now: 40), .updated)
-        XCTAssertEqual(resolve(fetched: 40.125, now: 40.125), .idle)
+        XCTAssertEqual(resolve(completed: 11, now: 9.875), .idle)
+        XCTAssertEqual(resolve(completed: 11, now: 10), .updated)
+        XCTAssertEqual(resolve(completed: 11, now: 13.875), .updated)
+        XCTAssertEqual(resolve(completed: 11, now: 14), .idle)
+        XCTAssertEqual(resolve(trigger: 10, completed: 11, now: 11), .syncing)
+        XCTAssertEqual(resolve(trigger: 10, completed: 30, now: 30), .updated)
     }
 
     func testWidgetSyncStatusLocalizations() {

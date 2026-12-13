@@ -17,6 +17,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
     private var snapshotPublication = WidgetSnapshotPublication()
     private var pendingForcedReload = false
+    private var pendingManualWidgetSync = false
     private var refreshTimer: Timer?
     private var activityWatcher: ActivityWatcher?
     private var paletteReloadDebounce: DispatchWorkItem?
@@ -237,7 +238,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         let watcher = ActivityWatcher(
             onManualTrigger: { [weak self] in
                 Task { @MainActor in
-                    await self?.refreshNow(forceWidgetReload: true)
+                    await self?.refreshNow(forceWidgetReload: true, fromWidgetTrigger: true)
                 }
             },
             onActivityDetected: { [weak self] in
@@ -360,10 +361,13 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
     }
 
-    func refreshNow(forceWidgetReload: Bool = false) async {
+    func refreshNow(forceWidgetReload: Bool = false, fromWidgetTrigger: Bool = false) async {
         if model.isRefreshing {
             if forceWidgetReload {
                 pendingForcedReload = true
+            }
+            if fromWidgetTrigger {
+                pendingManualWidgetSync = true
             }
             return
         }
@@ -378,10 +382,20 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             if !wasCustomized && model.settings.hasCustomizedCategories {
                 settingsStore.save(model.settings)
             }
+            if fromWidgetTrigger {
+                SharedSnapshotStore.clearRefreshTrigger()
+                try? SharedSnapshotStore.writeManualSyncCompleted(now: Date())
+            } else if let completedAt = SharedSnapshotStore.readManualSyncCompletedDate(),
+                      Date().timeIntervalSince(completedAt) > 3 {
+                SharedSnapshotStore.clearManualSyncCompleted()
+            }
             pushSnapshotAndReloadWidgets(model.snapshot, forceReload: forceWidgetReload)
             notificationManager.process(snapshot: model.snapshot, settings: model.settings)
         } else {
             pendingForcedReload = true
+            if fromWidgetTrigger {
+                pendingManualWidgetSync = true
+            }
         }
 
         model.isRefreshing = false
@@ -389,7 +403,9 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
         if pendingForcedReload {
             pendingForcedReload = false
-            await refreshNow(forceWidgetReload: true)
+            let nextIsManual = pendingManualWidgetSync
+            pendingManualWidgetSync = false
+            await refreshNow(forceWidgetReload: true, fromWidgetTrigger: nextIsManual)
         }
     }
 

@@ -6,26 +6,27 @@ public enum WidgetSyncVisualState: Equatable, Sendable {
     case updated
 
     public static func resolve(
-        snapshotFetchedAt: Date,
-        snapshotModifiedAt: Date?,
         triggerDate: Date?,
+        manualSyncCompletedAt: Date?,
         now: Date,
-        syncingTimeout: TimeInterval = 10.0,
-        updatedDisplayDuration: TimeInterval = 3.0,
-        maxSyncWindow: TimeInterval = 30.0
+        syncingTimeout: TimeInterval = 20.0,
+        updatedDisplayDuration: TimeInterval = 3.0
     ) -> WidgetSyncVisualState {
-        let effectiveFetchedAt = max(snapshotFetchedAt, snapshotModifiedAt ?? snapshotFetchedAt)
-        guard let triggerDate else { return .idle }
-
-        if triggerDate > effectiveFetchedAt {
+        if let triggerDate {
             let triggerAge = now.timeIntervalSince(triggerDate)
-            return triggerAge >= -1.0 && triggerAge < syncingTimeout ? .syncing : .idle
+            if triggerAge >= -1.0 && triggerAge < syncingTimeout {
+                return .syncing
+            }
         }
 
-        let snapshotAge = now.timeIntervalSince(effectiveFetchedAt)
-        return effectiveFetchedAt.timeIntervalSince(triggerDate) <= maxSyncWindow
-            && snapshotAge >= -1.0
-            && snapshotAge < updatedDisplayDuration ? .updated : .idle
+        if let completedAt = manualSyncCompletedAt {
+            let completionAge = now.timeIntervalSince(completedAt)
+            if completionAge >= -1.0 && completionAge < updatedDisplayDuration {
+                return .updated
+            }
+        }
+
+        return .idle
     }
 }
 

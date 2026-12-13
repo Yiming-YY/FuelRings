@@ -49,12 +49,10 @@ private enum QuotaWidgetTimelineHelper {
         let snapshot = loadedSnapshot ?? placeholderSnapshot(now: now)
         let category = provider?.resolvedCategory(in: snapshot) ?? .claude
         let triggerDate = SharedSnapshotStore.readRefreshTriggerDate()
-        let snapshotModifiedAt = loadedSnapshot == nil ? nil : SharedSnapshotStore.snapshotModificationDate()
-        let snapshotFetchedAt = loadedSnapshot?.fetchedAt ?? .distantPast
+        let manualCompletedAt = SharedSnapshotStore.readManualSyncCompletedDate()
         let initialState = WidgetSyncVisualState.resolve(
-            snapshotFetchedAt: snapshotFetchedAt,
-            snapshotModifiedAt: snapshotModifiedAt,
             triggerDate: triggerDate,
+            manualSyncCompletedAt: manualCompletedAt,
             now: now
         )
         var entries = [
@@ -72,10 +70,9 @@ private enum QuotaWidgetTimelineHelper {
         case .idle:
             idleDate = nil
         case .syncing:
-            idleDate = max(now.addingTimeInterval(1), (triggerDate ?? now).addingTimeInterval(10))
+            idleDate = max(now.addingTimeInterval(1), (triggerDate ?? now).addingTimeInterval(20))
         case .updated:
-            let effectiveFetchedAt = max(snapshotFetchedAt, snapshotModifiedAt ?? snapshotFetchedAt)
-            idleDate = max(now.addingTimeInterval(0.5), effectiveFetchedAt.addingTimeInterval(3))
+            idleDate = max(now.addingTimeInterval(0.5), (manualCompletedAt ?? now).addingTimeInterval(3))
         }
 
         let minuteDates = (1..<60).map { now.addingTimeInterval(TimeInterval($0 * 60)) }
