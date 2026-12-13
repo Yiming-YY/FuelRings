@@ -1,4 +1,4 @@
-<p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.ja.md">日本語</a></p>
 
 <p align="center"><img src="docs/assets/app-icon.png" width="108" alt="FuelRings app icon" /></p>
 <h1 align="center">FuelRings</h1>
@@ -20,9 +20,9 @@
 
 ## What you get
 
-- **Apple Fitness-style energy rings** for **Claude**, **Gemini**, and **Codex**: a Small widget for one provider and a Medium widget that adapts to one, two, or three, with Individual rings or Concentric dual rings (weekly window outside, five-hour window inside).
+- **Apple Fitness-style energy rings** for **Claude**, **Gemini**, and **Codex**: a Small widget for one provider and a Medium widget that adapts to one, two, or three, with Individual rings or Concentric dual rings (weekly window outside, five-hour window inside). Weekly-only plans collapse cleanly into a single thick ring, and 5h windows dim when the weekly cap hits 0% or the account is rate-limited (`allowed == false`).
 - **Auto / Light / Dark / Custom backgrounds**: follow macOS Appearance automatically, switch to an Apple Calendar-style pure white card or charcoal dark card, or dial any tint with the circular hue wheel and presets.
-- **Menu bar popover & diagnostics**: exact local reset times, Codex plan and reset-credit badges, optional low-quota and recovery notifications, and quick **Report a Bug / Suggest a Feature** links in **Settings**.
+- **Menu bar popover & standalone control window**: click a desktop widget body or reopen FuelRings via Spotlight to launch a draggable floating control window (while clicking the top-right widget sync button still refreshes silently in place), and optionally hide the menu bar icon in **Settings** on crowded/notch displays. Includes exact local reset times, Codex plan and reset-credit badges, low-quota and recovery notifications, and quick **Report a Bug / Suggest a Feature** links.
 - **Zero-config discovery & trilingual UI**: automatically detects local providers on first launch and follows macOS or switches between English, Simplified Chinese, and Japanese.
 
 <p align="center">
@@ -64,6 +64,8 @@ FuelRings has no telemetry or proxy server. Usage requests go directly to the pr
 ## Troubleshooting FAQ
 
 **Why is the widget missing from the desktop gallery?** Run the signed build and installer from the repository root, then open **Edit Widgets** again. The local Apple Development certificate signs both the app and the embedded extension.
+
+**My menu bar is crowded or blocked by the MacBook notch — how do I open settings?** Click any FuelRings desktop widget body (outside the top-right sync button) or open **FuelRings** from Spotlight (`⌘+Space`) to summon the standalone draggable control window. You can also turn off **Show Menu Bar Icon** under **Settings** to save menu bar space.
 
 **Why does a provider show no readings?** Open **Overview** to see the provider diagnostic. For Antigravity, check that the installed `agy` can run `/usage`, or select its executable under **Settings**. For Claude Code or Codex, sign in again in that provider's CLI and refresh FuelRings.
 
