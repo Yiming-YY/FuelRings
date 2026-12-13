@@ -61,6 +61,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
                     .foregroundStyle(titleColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    .layoutPriority(1)
 
                 if isDemo {
                     Text("DEMO")
@@ -131,15 +132,18 @@ public struct QuotaWidgetCompactTimeLabel: View {
     public let snapshot: QuotaSnapshot
     public let isAccentedMode: Bool
     public let systemColorSchemeOverride: ColorScheme?
+    public let syncState: WidgetSyncVisualState
 
     public init(
         snapshot: QuotaSnapshot,
         isAccentedMode: Bool = false,
-        systemColorSchemeOverride: ColorScheme? = nil
+        systemColorSchemeOverride: ColorScheme? = nil,
+        syncState: WidgetSyncVisualState = .idle
     ) {
         self.snapshot = snapshot
         self.isAccentedMode = isAccentedMode
         self.systemColorSchemeOverride = systemColorSchemeOverride
+        self.syncState = syncState
     }
 
     public var body: some View {
@@ -151,21 +155,24 @@ public struct QuotaWidgetCompactTimeLabel: View {
             customColor: snapshot.resolvedThemeColor
         ).isLightSurface
 
+        let style = WidgetSyncLabelStyle(state: syncState, isLight: isLight, isAccentedMode: isAccentedMode)
+        let title = style.title(language: language)
+
         return HStack(spacing: 3) {
-            Image(systemName: "clock.arrow.circlepath")
+            Image(systemName: style.symbol ?? "clock.arrow.circlepath")
                 .font(.system(size: 8.5, weight: .semibold))
                 .accessibilityHidden(true)
-            Text(time)
+            Text(title ?? time)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .fixedSize()
         .font(.system(size: 9, weight: .regular))
         .monospacedDigit()
-        .foregroundStyle(
-            isAccentedMode
-                ? AnyShapeStyle(.secondary)
-                : AnyShapeStyle(isLight ? Color(red: 0.43, green: 0.43, blue: 0.46) : Color.white.opacity(0.70))
-        )
+        .foregroundStyle(style.foreground)
+        .padding(.horizontal, 5.5)
+        .padding(.vertical, 2)
+        .background(style.fill, in: Capsule())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(L10n.string(.lastSync, language: language)) \(time)")
+        .accessibilityLabel(title ?? "\(L10n.string(.lastSync, language: language)) \(time)")
     }
 }

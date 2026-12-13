@@ -7,23 +7,7 @@ struct RefreshQuotaIntent: AppIntent {
     static let description = IntentDescription("Trigger FuelRings to sync live quotas immediately.")
 
     func perform() async throws -> some IntentResult {
-        let beforeMTime = SharedSnapshotStore.snapshotModificationDate()
-        try? SharedSnapshotStore.writeRefreshTrigger()
-
-        // Wait up to 4.5s for the host menu bar app to finish syncing and write snapshot.json.
-        for _ in 0..<30 {
-            try await Task.sleep(for: .milliseconds(150))
-            if let afterMTime = SharedSnapshotStore.snapshotModificationDate() {
-                if let beforeMTime {
-                    if afterMTime > beforeMTime {
-                        break
-                    }
-                } else {
-                    break
-                }
-            }
-        }
-
+        try? SharedSnapshotStore.writeRefreshTrigger(now: Date())
         return .result()
     }
 }

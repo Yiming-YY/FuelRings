@@ -44,8 +44,27 @@ public enum SharedSnapshotStore {
         let dir = directoryURL ?? containerDirectoryURL()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let content = formatter.string(from: now)
         try Data(content.utf8).write(to: triggerFileURL(directoryURL: dir), options: .atomic)
+    }
+
+    public static func readRefreshTriggerDate(directoryURL: URL? = nil) -> Date? {
+        let fileURL = triggerFileURL(directoryURL: directoryURL)
+        if let content = try? String(contentsOf: fileURL, encoding: .utf8) {
+            let value = content.trimmingCharacters(in: .whitespacesAndNewlines)
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = formatter.date(from: value) {
+                return date
+            }
+            formatter.formatOptions = [.withInternetDateTime]
+            if let date = formatter.date(from: value) {
+                return date
+            }
+        }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+        return attrs?[.modificationDate] as? Date
     }
 
     public static func snapshotModificationDate(directoryURL: URL? = nil) -> Date? {

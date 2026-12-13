@@ -1,5 +1,34 @@
 import Foundation
 
+public enum WidgetSyncVisualState: Equatable, Sendable {
+    case idle
+    case syncing
+    case updated
+
+    public static func resolve(
+        snapshotFetchedAt: Date,
+        snapshotModifiedAt: Date?,
+        triggerDate: Date?,
+        now: Date,
+        syncingTimeout: TimeInterval = 10.0,
+        updatedDisplayDuration: TimeInterval = 3.0,
+        maxSyncWindow: TimeInterval = 30.0
+    ) -> WidgetSyncVisualState {
+        let effectiveFetchedAt = max(snapshotFetchedAt, snapshotModifiedAt ?? snapshotFetchedAt)
+        guard let triggerDate else { return .idle }
+
+        if triggerDate > effectiveFetchedAt {
+            let triggerAge = now.timeIntervalSince(triggerDate)
+            return triggerAge >= -1.0 && triggerAge < syncingTimeout ? .syncing : .idle
+        }
+
+        let snapshotAge = now.timeIntervalSince(effectiveFetchedAt)
+        return effectiveFetchedAt.timeIntervalSince(triggerDate) <= maxSyncWindow
+            && snapshotAge >= -1.0
+            && snapshotAge < updatedDisplayDuration ? .updated : .idle
+    }
+}
+
 public enum RingCategory: String, CaseIterable, Codable, Identifiable, Sendable {
     case claude
     case gemini

@@ -57,6 +57,8 @@ public enum L10n {
         case tabSettings
         case widgetTitle
         case syncPrefix
+        case widgetSyncing
+        case widgetUpdated
         case syncFailed
         case refreshing
         case lastSync
@@ -181,6 +183,8 @@ public enum L10n {
         case .tabSettings: pair = ("设置", "Settings", "設定")
         case .widgetTitle: pair = ("AI 额度", "AI Quota", "AI クォータ")
         case .syncPrefix: pair = ("同步", "Sync", "同期")
+        case .widgetSyncing: pair = ("同步中…", "Syncing…", "同期中…")
+        case .widgetUpdated: pair = ("已更新", "Updated", "更新済")
         case .syncFailed: pair = ("异常", "Error", "エラー")
         case .refreshing: pair = ("正在同步...", "Syncing...", "同期中...")
         case .lastSync: pair = ("上次同步", "Synced", "最終同期")

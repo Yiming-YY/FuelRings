@@ -398,17 +398,68 @@ final class FuelRingsCoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         XCTAssertNil(SharedSnapshotStore.snapshotModificationDate(directoryURL: tempDir))
+        XCTAssertNil(SharedSnapshotStore.readRefreshTriggerDate(directoryURL: tempDir))
 
         let snap = DemoData.snapshot()
         try SharedSnapshotStore.save(snap, directoryURL: tempDir)
         XCTAssertNotNil(SharedSnapshotStore.snapshotModificationDate(directoryURL: tempDir))
 
-        let triggerNow = Date(timeIntervalSince1970: 1_797_001_234)
-        try SharedSnapshotStore.save(snap, directoryURL: tempDir)
-        _ = SharedSnapshotStore.snapshotModificationDate(directoryURL: tempDir)
+        let triggerNow = Date(timeIntervalSince1970: 1_797_001_234.125)
         try SharedSnapshotStore.writeRefreshTrigger(directoryURL: tempDir, now: triggerNow)
+        let roundTrip = try XCTUnwrap(SharedSnapshotStore.readRefreshTriggerDate(directoryURL: tempDir))
+        XCTAssertEqual(roundTrip.timeIntervalSince(triggerNow), 0, accuracy: 0.001)
+
         let triggerURL = SharedSnapshotStore.triggerFileURL(directoryURL: tempDir)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: triggerURL.path))
+        let legacyDate = Date(timeIntervalSince1970: 1_797_001_200)
+        let legacyValue = ISO8601DateFormatter().string(from: legacyDate)
+        try Data(legacyValue.utf8).write(to: triggerURL)
+        XCTAssertEqual(SharedSnapshotStore.readRefreshTriggerDate(directoryURL: tempDir), legacyDate)
+
+        try Data("invalid timestamp".utf8).write(to: triggerURL)
+        try FileManager.default.setAttributes([.modificationDate: legacyDate], ofItemAtPath: triggerURL.path)
+        XCTAssertEqual(SharedSnapshotStore.readRefreshTriggerDate(directoryURL: tempDir), legacyDate)
+    }
+
+    func testWidgetSyncVisualStateResolution() {
+        let base = Date(timeIntervalSince1970: 1_797_000_000)
+        func resolve(
+            fetched: TimeInterval = 0,
+            modified: TimeInterval? = nil,
+            trigger: TimeInterval? = 10,
+            now: TimeInterval
+        ) -> WidgetSyncVisualState {
+            WidgetSyncVisualState.resolve(
+                snapshotFetchedAt: base.addingTimeInterval(fetched),
+                snapshotModifiedAt: modified.map { base.addingTimeInterval($0) },
+                triggerDate: trigger.map { base.addingTimeInterval($0) },
+                now: base.addingTimeInterval(now)
+            )
+        }
+
+        XCTAssertEqual(resolve(trigger: nil, now: 0), .idle)
+        XCTAssertEqual(resolve(now: 8.875), .idle)
+        XCTAssertEqual(resolve(now: 9), .syncing)
+        XCTAssertEqual(resolve(now: 10), .syncing)
+        XCTAssertEqual(resolve(now: 19.875), .syncing)
+        XCTAssertEqual(resolve(now: 20), .idle)
+
+        XCTAssertEqual(resolve(fetched: 10, now: 10), .updated)
+        XCTAssertEqual(resolve(modified: 11, now: 9.875), .idle)
+        XCTAssertEqual(resolve(modified: 11, now: 10), .updated)
+        XCTAssertEqual(resolve(modified: 11, now: 13.875), .updated)
+        XCTAssertEqual(resolve(modified: 11, now: 14), .idle)
+        XCTAssertEqual(resolve(fetched: 11, modified: 9, now: 11), .updated)
+        XCTAssertEqual(resolve(fetched: 40, now: 40), .updated)
+        XCTAssertEqual(resolve(fetched: 40.125, now: 40.125), .idle)
+    }
+
+    func testWidgetSyncStatusLocalizations() {
+        XCTAssertEqual(L10n.string(.widgetSyncing, language: .zhHans), "同步中…")
+        XCTAssertEqual(L10n.string(.widgetSyncing, language: .en), "Syncing…")
+        XCTAssertEqual(L10n.string(.widgetSyncing, language: .ja), "同期中…")
+        XCTAssertEqual(L10n.string(.widgetUpdated, language: .zhHans), "已更新")
+        XCTAssertEqual(L10n.string(.widgetUpdated, language: .en), "Updated")
+        XCTAssertEqual(L10n.string(.widgetUpdated, language: .ja), "更新済")
     }
 
     func testCodexExtrasAndResetVoucherParsing() throws {

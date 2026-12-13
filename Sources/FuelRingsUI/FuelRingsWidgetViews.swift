@@ -698,19 +698,25 @@ public struct QuotaWidgetDefaultSyncLabel: View {
     public let isAccentedMode: Bool
     public let systemColorSchemeOverride: ColorScheme?
     public let backgroundMode: WidgetBackgroundMode
+    public let syncState: WidgetSyncVisualState
+    private let language: ResolvedLanguage
 
     public init(
         text: String,
         compact: Bool,
         isAccentedMode: Bool = false,
         systemColorSchemeOverride: ColorScheme? = nil,
-        backgroundMode: WidgetBackgroundMode = .custom
+        backgroundMode: WidgetBackgroundMode = .custom,
+        syncState: WidgetSyncVisualState = .idle,
+        language: ResolvedLanguage = AppLanguage.system.resolved()
     ) {
         self.text = text
         self.compact = compact
         self.isAccentedMode = isAccentedMode
         self.systemColorSchemeOverride = systemColorSchemeOverride
         self.backgroundMode = backgroundMode
+        self.syncState = syncState
+        self.language = language
     }
 
     public var body: some View {
@@ -720,19 +726,67 @@ public struct QuotaWidgetDefaultSyncLabel: View {
             customColor: WidgetTheme.weatherSlate.presetColor
         ).isLightSurface
 
+        let style = WidgetSyncLabelStyle(state: syncState, isLight: isLight, isAccentedMode: isAccentedMode)
+
         return HStack(spacing: 4) {
-            Text(text)
+            Text(style.title(language: language) ?? text)
                 .fixedSize()
-            Image(systemName: "arrow.clockwise")
+            Image(systemName: style.symbol ?? "arrow.clockwise")
                 .accessibilityHidden(true)
                 .font(.system(size: compact ? 8.5 : 10, weight: .semibold))
         }
         .font(.system(size: compact ? 9.5 : 11, weight: .regular))
         .monospacedDigit()
-        .foregroundStyle(
-            isAccentedMode
-                ? AnyShapeStyle(.secondary)
-                : AnyShapeStyle(isLight ? Color(red: 0.43, green: 0.43, blue: 0.46) : Color.white.opacity(0.68))
-        )
+        .foregroundStyle(style.foreground)
+        .padding(.horizontal, 5.5)
+        .padding(.vertical, 2)
+        .background(style.fill, in: Capsule())
+    }
+}
+
+struct WidgetSyncLabelStyle {
+    let state: WidgetSyncVisualState
+    let isLight: Bool
+    let isAccentedMode: Bool
+
+    func title(language: ResolvedLanguage) -> String? {
+        switch state {
+        case .idle: nil
+        case .syncing: L10n.string(.widgetSyncing, language: language)
+        case .updated: L10n.string(.widgetUpdated, language: language)
+        }
+    }
+
+    var symbol: String? {
+        switch state {
+        case .idle: nil
+        case .syncing: "arrow.triangle.2.circlepath"
+        case .updated: "checkmark.circle.fill"
+        }
+    }
+
+    var foreground: Color {
+        if isAccentedMode {
+            return state == .idle ? .secondary : .primary
+        }
+        switch state {
+        case .idle:
+            return isLight ? Color(red: 0.43, green: 0.43, blue: 0.46) : .white.opacity(0.68)
+        case .syncing:
+            return isLight ? Color(red: 0.22, green: 0.22, blue: 0.25) : .white.opacity(0.92)
+        case .updated:
+            return isLight ? Color(red: 0.05, green: 0.56, blue: 0.36) : Color(red: 0.24, green: 0.88, blue: 0.62)
+        }
+    }
+
+    var fill: Color {
+        switch state {
+        case .idle:
+            return isLight ? .black.opacity(0.05) : .white.opacity(0.08)
+        case .syncing:
+            return isLight ? .black.opacity(0.08) : .white.opacity(0.14)
+        case .updated:
+            return foreground.opacity(0.12)
+        }
     }
 }

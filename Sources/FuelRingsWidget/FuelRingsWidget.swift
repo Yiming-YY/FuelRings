@@ -9,6 +9,21 @@ struct QuotaTimelineEntry: TimelineEntry {
     let snapshot: QuotaSnapshot
     let isDemo: Bool
     let selectedCategory: RingCategory
+    let syncState: WidgetSyncVisualState
+
+    init(
+        date: Date,
+        snapshot: QuotaSnapshot,
+        isDemo: Bool,
+        selectedCategory: RingCategory,
+        syncState: WidgetSyncVisualState = .idle
+    ) {
+        self.date = date
+        self.snapshot = snapshot
+        self.isDemo = isDemo
+        self.selectedCategory = selectedCategory
+        self.syncState = syncState
+    }
 }
 
 private enum QuotaWidgetTimelineHelper {
@@ -26,22 +41,47 @@ private enum QuotaWidgetTimelineHelper {
     }
 
     static func buildTimeline(
-        snapshot: QuotaSnapshot,
+        snapshot loadedSnapshot: QuotaSnapshot?,
         isDemo: Bool,
-        category: RingCategory,
+        provider: SmallWidgetProviderChoice? = nil,
         now: Date
     ) -> Timeline<QuotaTimelineEntry> {
-        var entries: [QuotaTimelineEntry] = []
-        entries.reserveCapacity(60)
-        for minute in 0..<60 {
-            let entryDate = now.addingTimeInterval(TimeInterval(minute * 60))
+        let snapshot = loadedSnapshot ?? placeholderSnapshot(now: now)
+        let category = provider?.resolvedCategory(in: snapshot) ?? .claude
+        let triggerDate = SharedSnapshotStore.readRefreshTriggerDate()
+        let snapshotModifiedAt = loadedSnapshot == nil ? nil : SharedSnapshotStore.snapshotModificationDate()
+        let snapshotFetchedAt = loadedSnapshot?.fetchedAt ?? .distantPast
+        let initialState = WidgetSyncVisualState.resolve(
+            snapshotFetchedAt: snapshotFetchedAt,
+            snapshotModifiedAt: snapshotModifiedAt,
+            triggerDate: triggerDate,
+            now: now
+        )
+        var entries = [
+            QuotaTimelineEntry(
+                date: now,
+                snapshot: snapshot,
+                isDemo: isDemo,
+                selectedCategory: category,
+                syncState: initialState
+            )
+        ]
+
+        let idleDate: Date?
+        switch initialState {
+        case .idle:
+            idleDate = nil
+        case .syncing:
+            idleDate = max(now.addingTimeInterval(1), (triggerDate ?? now).addingTimeInterval(10))
+        case .updated:
+            let effectiveFetchedAt = max(snapshotFetchedAt, snapshotModifiedAt ?? snapshotFetchedAt)
+            idleDate = max(now.addingTimeInterval(0.5), effectiveFetchedAt.addingTimeInterval(3))
+        }
+
+        let minuteDates = (1..<60).map { now.addingTimeInterval(TimeInterval($0 * 60)) }
+        for date in ([idleDate].compactMap { $0 } + minuteDates) where date > entries[entries.count - 1].date {
             entries.append(
-                QuotaTimelineEntry(
-                    date: entryDate,
-                    snapshot: snapshot,
-                    isDemo: isDemo,
-                    selectedCategory: category
-                )
+                QuotaTimelineEntry(date: date, snapshot: snapshot, isDemo: isDemo, selectedCategory: category)
             )
         }
         let nextRefresh = now.addingTimeInterval(15 * 60)
@@ -72,8 +112,8 @@ struct QuotaTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<QuotaTimelineEntry>) -> Void) {
         let now = Date()
-        let snapshot = SharedSnapshotStore.load() ?? QuotaWidgetTimelineHelper.placeholderSnapshot(now: now)
-        completion(QuotaWidgetTimelineHelper.buildTimeline(snapshot: snapshot, isDemo: false, category: .claude, now: now))
+        let snapshot = SharedSnapshotStore.load()
+        completion(QuotaWidgetTimelineHelper.buildTimeline(snapshot: snapshot, isDemo: false, now: now))
     }
 }
 
@@ -105,11 +145,11 @@ struct SmallQuotaTimelineProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectSmallWidgetProviderIntent, in context: Context) async -> Timeline<QuotaTimelineEntry> {
         let now = Date()
-        let snapshot = SharedSnapshotStore.load() ?? QuotaWidgetTimelineHelper.placeholderSnapshot(now: now)
+        let snapshot = SharedSnapshotStore.load()
         return QuotaWidgetTimelineHelper.buildTimeline(
             snapshot: snapshot,
             isDemo: false,
-            category: configuration.provider.resolvedCategory(in: snapshot),
+            provider: configuration.provider,
             now: now
         )
     }
@@ -120,29 +160,44 @@ private struct InteractiveSyncHeaderButton: View {
     let compact: Bool
     let small: Bool
     let isAccentedMode: Bool
+    let syncState: WidgetSyncVisualState
 
-    init(snapshot: QuotaSnapshot, compact: Bool, small: Bool = false, isAccentedMode: Bool) {
+    init(
+        snapshot: QuotaSnapshot,
+        compact: Bool,
+        small: Bool = false,
+        isAccentedMode: Bool,
+        syncState: WidgetSyncVisualState
+    ) {
         self.snapshot = snapshot
         self.compact = compact
         self.small = small
         self.isAccentedMode = isAccentedMode
+        self.syncState = syncState
     }
 
     var body: some View {
         Button(intent: RefreshQuotaIntent()) {
             Group {
                 if small {
-                    QuotaWidgetCompactTimeLabel(snapshot: snapshot, isAccentedMode: isAccentedMode)
+                    QuotaWidgetCompactTimeLabel(
+                        snapshot: snapshot,
+                        isAccentedMode: isAccentedMode,
+                        syncState: syncState
+                    )
                 } else {
                     QuotaWidgetDefaultSyncLabel(
                         text: FuelRingsWidgetCanvasView<InteractiveSyncHeaderButton>.syncText(for: snapshot),
                         compact: compact,
                         isAccentedMode: isAccentedMode,
-                        backgroundMode: snapshot.backgroundMode
+                        backgroundMode: snapshot.backgroundMode,
+                        syncState: syncState,
+                        language: snapshot.language.resolved()
                     )
                 }
             }
             .contentShape(Rectangle())
+            .invalidatableContent()
         }
         .buttonStyle(.plain)
         .accessibilityHint(L10n.string(.refreshTooltip, language: snapshot.language.resolved()))
@@ -180,7 +235,12 @@ struct FuelRingsGridWidgetEntryView: View {
             isDemo: entry.isDemo,
             isAccentedMode: accented
         ) {
-            InteractiveSyncHeaderButton(snapshot: entry.snapshot, compact: true, isAccentedMode: accented)
+            InteractiveSyncHeaderButton(
+                snapshot: entry.snapshot,
+                compact: true,
+                isAccentedMode: accented,
+                syncState: entry.syncState
+            )
         }
         .widgetURL(URL(string: "fuelrings://open"))
     }
@@ -203,7 +263,8 @@ struct FuelRingsSmallWidgetEntryView: View {
                 snapshot: entry.snapshot,
                 compact: true,
                 small: true,
-                isAccentedMode: accented
+                isAccentedMode: accented,
+                syncState: entry.syncState
             )
         }
         .widgetURL(URL(string: "fuelrings://open"))
