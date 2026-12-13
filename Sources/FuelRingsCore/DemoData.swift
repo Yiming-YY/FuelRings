@@ -80,4 +80,81 @@ public enum DemoData {
             language: language
         )
     }
+
+    public static func edgeCaseSnapshot(
+        now: Date = Date(),
+        theme: WidgetTheme = .weatherSlate,
+        backgroundMode: WidgetBackgroundMode = .custom,
+        customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
+        ringStyle: RingDisplayStyle = .concentric,
+        visibleCategories: [RingCategory] = RingCategory.allCases,
+        language: AppLanguage = .system
+    ) -> QuotaSnapshot {
+        let hour: TimeInterval = 3_600
+        let day = 24 * hour
+
+        let readings: [RingID: RingReading] = [
+            .claude5h: RingReading(
+                id: .claude5h,
+                remainingFraction: 1.0,
+                resetAt: nil,
+                subtitleOverride: "满额",
+                statusNote: "边界预览 · Claude 5h 被周限锁死"
+            ),
+            .claude7d: RingReading(
+                id: .claude7d,
+                remainingFraction: 0.0,
+                resetAt: now.addingTimeInterval(2 * day + 6 * hour),
+                statusNote: "边界预览 · Claude 周限耗尽"
+            ),
+            .gemini5h: RingReading(
+                id: .gemini5h,
+                remainingFraction: nil,
+                statusNote: "边界预览 · Free/Plus 无 5h 窗口",
+                isNotApplicable: true
+            ),
+            .geminiWeekly: RingReading(
+                id: .geminiWeekly,
+                remainingFraction: 0.62,
+                resetAt: now.addingTimeInterval(3 * day + 4 * hour),
+                statusNote: "边界预览 · Gemini 仅周限"
+            ),
+            .codex5h: RingReading(
+                id: .codex5h,
+                remainingFraction: nil,
+                statusNote: "边界预览 · Team 无 5h 窗口",
+                isNotApplicable: true
+            ),
+            .codex7d: RingReading(
+                id: .codex7d,
+                remainingFraction: 0.25,
+                resetAt: now.addingTimeInterval(4 * day + 8 * hour),
+                statusNote: "边界预览 · Codex Team 受限"
+            )
+        ]
+
+        let diagnostics = [
+            ProviderStatus(providerName: "Antigravity", state: .ok(detail: "边界预览"), updatedAt: now),
+            ProviderStatus(providerName: "Codex", state: .ok(detail: "边界预览 (team)"), updatedAt: now)
+        ]
+
+        let extras = CodexExtras(
+            planType: "team",
+            isAllowed: false,
+            limitReached: true
+        )
+
+        return QuotaSnapshot(
+            readings: readings,
+            diagnostics: diagnostics,
+            fetchedAt: now,
+            theme: theme,
+            backgroundMode: backgroundMode,
+            customColor: customColor,
+            ringStyle: ringStyle,
+            visibleCategories: visibleCategories,
+            codexExtras: extras,
+            language: language
+        )
+    }
 }

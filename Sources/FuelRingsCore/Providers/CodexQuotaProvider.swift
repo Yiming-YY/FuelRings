@@ -110,15 +110,24 @@ public enum CodexQuotaParser {
             throw CodexQuotaParserError.invalidJSON
         }
 
+        let isAllowed = decoded.rate_limit?.allowed
+        let limitReached = decoded.rate_limit?.limit_reached
+
         let extras: CodexExtras?
-        if decoded.plan_type != nil || decoded.credits != nil || decoded.rate_limit_reset_credits != nil {
+        if decoded.plan_type != nil
+            || decoded.credits != nil
+            || decoded.rate_limit_reset_credits != nil
+            || isAllowed != nil
+            || limitReached != nil {
             extras = CodexExtras(
                 planType: decoded.plan_type,
                 resetCreditsAvailable: decoded.rate_limit_reset_credits?.available_count,
                 resetCreditsApplicable: decoded.rate_limit_reset_credits?.applicable_available_count,
                 hasExtraCredits: decoded.credits?.has_credits ?? false,
                 unlimitedCredits: decoded.credits?.unlimited ?? false,
-                extraCreditsBalance: decoded.credits?.balance
+                extraCreditsBalance: decoded.credits?.balance,
+                isAllowed: isAllowed,
+                limitReached: limitReached
             )
         } else {
             extras = nil
@@ -166,6 +175,9 @@ public enum CodexQuotaParser {
                 reading5h = makeReading(id: .codex5h, window: primary)
                 reading7d = makeReading(id: .codex7d, window: secondary)
             } else if primarySec > 21600 && secondarySec <= 21600 {
+                reading7d = makeReading(id: .codex7d, window: primary)
+                reading5h = makeReading(id: .codex5h, window: secondary)
+            } else if primarySec > secondarySec {
                 reading7d = makeReading(id: .codex7d, window: primary)
                 reading5h = makeReading(id: .codex5h, window: secondary)
             } else {
@@ -251,14 +263,29 @@ public struct CodexQuotaProvider: Sendable {
             }
 
             let parsed = try CodexQuotaParser.parseUsageResponse(data: data, now: now)
+            let hasAnyWindow = (parsed.primary5h != nil || parsed.secondary7d != nil)
             var result: [RingID: RingReading] = [:]
             if let r5h = parsed.primary5h {
                 result[.codex5h] = r5h
+            } else if hasAnyWindow {
+                result[.codex5h] = RingReading(
+                    id: .codex5h,
+                    remainingFraction: nil,
+                    statusNote: "当前套餐未返回 5h 窗口",
+                    isNotApplicable: true
+                )
             } else {
                 result[.codex5h] = RingReading(id: .codex5h, remainingFraction: nil, subtitleOverride: "无数据", statusNote: "当前套餐未返回 5h 窗口")
             }
             if let r7d = parsed.secondary7d {
                 result[.codex7d] = r7d
+            } else if hasAnyWindow {
+                result[.codex7d] = RingReading(
+                    id: .codex7d,
+                    remainingFraction: nil,
+                    statusNote: "当前套餐未返回 7天窗口",
+                    isNotApplicable: true
+                )
             } else {
                 result[.codex7d] = RingReading(id: .codex7d, remainingFraction: nil, subtitleOverride: "无数据", statusNote: "当前套餐未返回 7天窗口")
             }

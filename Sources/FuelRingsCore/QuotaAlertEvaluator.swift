@@ -47,9 +47,9 @@ public final class QuotaAlertEvaluator: @unchecked Sendable {
 
         var currentPercentages: [RingID: Int] = [:]
         for id in RingID.allCases where enabledSet.contains(id.category) {
-            if let pct = snapshot.reading(for: id).remainingPercentageInt {
-                currentPercentages[id] = pct
-            }
+            let reading = snapshot.reading(for: id)
+            guard !reading.isNotApplicable, let pct = reading.remainingPercentageInt else { continue }
+            currentPercentages[id] = pct
         }
 
         // Suppress alerts on initial cold launch so we establish a clean baseline first.
@@ -64,6 +64,10 @@ public final class QuotaAlertEvaluator: @unchecked Sendable {
 
         for id in RingID.allCases where enabledSet.contains(id.category) {
             let reading = snapshot.reading(for: id)
+            guard !reading.isNotApplicable else {
+                lastPercentages.removeValue(forKey: id)
+                continue
+            }
             guard let pct = reading.remainingPercentageInt else { continue }
             let previousPct = lastPercentages[id]
 
@@ -109,7 +113,9 @@ public final class QuotaAlertEvaluator: @unchecked Sendable {
                 }
             }
 
+            let isSuppressedShortRecovery = (id == id.category.shortWindowID && snapshot.isShortWindowBlocked(for: id.category))
             if settings.fullRecoveryAlertEnabled,
+               !isSuppressedShortRecovery,
                let prev = previousPct,
                prev < 100 && pct == 100 {
                 let ringName = id.localizedTitle(lang)

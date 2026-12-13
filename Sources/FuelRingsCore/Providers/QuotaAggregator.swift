@@ -143,6 +143,12 @@ public actor QuotaAggregator {
         status: ProviderStatus,
         source: Source
     ) -> RingReading {
+        if candidate.isNotApplicable {
+            if case .ok = status.state {
+                lastKnownGoodReadings[source]?[id] = nil
+            }
+            return candidate
+        }
         if candidate.remainingFraction != nil {
             lastKnownGoodReadings[source, default: [:]][id] = candidate
             return candidate

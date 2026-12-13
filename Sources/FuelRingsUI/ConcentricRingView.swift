@@ -378,6 +378,8 @@ public struct ConcentricRingView: View {
     public let isAccentedMode: Bool
     public let language: ResolvedLanguage
     public let itemCount: Int
+    public let shortBlockReason: QuotaWindowRestriction?
+    public let longBlockReason: QuotaWindowRestriction?
 
     public init(
         category: RingCategory,
@@ -389,7 +391,9 @@ public struct ConcentricRingView: View {
         surface: WidgetSurfaceAppearance? = nil,
         isAccentedMode: Bool = false,
         language: ResolvedLanguage = .zhHans,
-        itemCount: Int = 3
+        itemCount: Int = 3,
+        shortBlockReason: QuotaWindowRestriction? = nil,
+        longBlockReason: QuotaWindowRestriction? = nil
     ) {
         self.category = category
         self.shortReading = shortReading
@@ -401,6 +405,8 @@ public struct ConcentricRingView: View {
         self.isAccentedMode = isAccentedMode
         self.language = language
         self.itemCount = itemCount
+        self.shortBlockReason = shortBlockReason
+        self.longBlockReason = longBlockReason
     }
 
     private struct Metrics {
@@ -453,32 +459,61 @@ public struct ConcentricRingView: View {
         let m = metrics
         let energy = QuotaRingColorPalette.energyColors(for: category, surface: surface)
         let visualOuterDiameter = m.outerPathDiameter + m.strokeWidth
+        let showShort = !shortReading.isNotApplicable || longReading.isNotApplicable
+        let showLong = !longReading.isNotApplicable || shortReading.isNotApplicable
+        let isSingleWindow = (showShort != showLong)
 
         VStack(spacing: m.ringSpacing) {
             ZStack {
-                // Outer ring: 7d / Weekly
-                FuelRingArcView(
-                    pathDiameter: m.outerPathDiameter,
-                    strokeWidth: m.strokeWidth,
-                    fraction: longReading.remainingFraction,
-                    colors: energy,
-                    surface: surface,
-                    isAccentedMode: isAccentedMode,
-                    isOuterWindow: true
-                )
+                if isSingleWindow {
+                    let singleStroke = m.strokeWidth + (layout == .small ? 2.0 : 1.6)
+                    let singleDiameter = visualOuterDiameter - singleStroke
+                    let reading = showLong ? longReading : shortReading
+                    let blockReason = showLong ? longBlockReason : shortBlockReason
 
-                // Inner ring: 5h
-                FuelRingArcView(
-                    pathDiameter: m.innerPathDiameter,
-                    strokeWidth: m.strokeWidth,
-                    fraction: shortReading.remainingFraction,
-                    colors: energy,
-                    surface: surface,
-                    isAccentedMode: isAccentedMode,
-                    isOuterWindow: false
-                )
+                    FuelRingArcView(
+                        pathDiameter: singleDiameter,
+                        strokeWidth: singleStroke,
+                        fraction: reading.remainingFraction,
+                        colors: energy,
+                        surface: surface,
+                        isAccentedMode: isAccentedMode,
+                        isOuterWindow: showLong
+                    )
+                    .saturation(blockReason != nil ? 0.14 : 1.0)
+                    .brightness((!isAccentedMode && !surface.isLightSurface && blockReason != nil) ? 0.06 : 0.0)
+                    .opacity(blockReason != nil ? 0.58 : 1.0)
+                } else {
+                    // Outer ring: 7d / Weekly
+                    FuelRingArcView(
+                        pathDiameter: m.outerPathDiameter,
+                        strokeWidth: m.strokeWidth,
+                        fraction: longReading.remainingFraction,
+                        colors: energy,
+                        surface: surface,
+                        isAccentedMode: isAccentedMode,
+                        isOuterWindow: true
+                    )
+                    .saturation(longBlockReason != nil ? 0.14 : 1.0)
+                    .brightness((!isAccentedMode && !surface.isLightSurface && longBlockReason != nil) ? 0.06 : 0.0)
+                    .opacity(longBlockReason != nil ? 0.58 : 1.0)
 
-                centerIcon(size: m.iconSize)
+                    // Inner ring: 5h
+                    FuelRingArcView(
+                        pathDiameter: m.innerPathDiameter,
+                        strokeWidth: m.strokeWidth,
+                        fraction: shortReading.remainingFraction,
+                        colors: energy,
+                        surface: surface,
+                        isAccentedMode: isAccentedMode,
+                        isOuterWindow: false
+                    )
+                    .saturation(shortBlockReason != nil ? 0.14 : 1.0)
+                    .brightness((!isAccentedMode && !surface.isLightSurface && shortBlockReason != nil) ? 0.06 : 0.0)
+                    .opacity(shortBlockReason != nil ? 0.58 : 1.0)
+                }
+
+                centerIcon(size: isSingleWindow ? (m.iconSize + 1.5) : m.iconSize)
             }
             .frame(width: visualOuterDiameter, height: visualOuterDiameter)
 
@@ -488,19 +523,25 @@ public struct ConcentricRingView: View {
                     .foregroundStyle(primaryTextColor(opacity: 0.96))
                     .lineLimit(1)
 
-                legendRow(
-                    windowLabel: "5h",
-                    reading: shortReading,
-                    pctColor: innerPercentageColor(energy: energy),
-                    metrics: m
-                )
+                if showShort {
+                    legendRow(
+                        windowLabel: "5h",
+                        reading: shortReading,
+                        pctColor: innerPercentageColor(energy: energy),
+                        metrics: m,
+                        blockReason: shortBlockReason
+                    )
+                }
 
-                legendRow(
-                    windowLabel: category.longWindowID.longPeriodLabel(language),
-                    reading: longReading,
-                    pctColor: outerPercentageColor(energy: energy),
-                    metrics: m
-                )
+                if showLong {
+                    legendRow(
+                        windowLabel: category.longWindowID.longPeriodLabel(language),
+                        reading: longReading,
+                        pctColor: outerPercentageColor(energy: energy),
+                        metrics: m,
+                        blockReason: longBlockReason
+                    )
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -510,10 +551,20 @@ public struct ConcentricRingView: View {
         windowLabel: String,
         reading: RingReading,
         pctColor: Color,
-        metrics m: Metrics
+        metrics m: Metrics,
+        blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let pct = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
-        let timing = timingText(for: reading)
+        let timing = timingText(for: reading, blockReason: blockReason)
+        let resolvedPctColor: Color = {
+            if reading.remainingFraction == nil {
+                return secondaryTextColor.opacity(0.70)
+            }
+            if blockReason != nil {
+                return primaryTextColor(opacity: 0.76)
+            }
+            return pctColor
+        }()
 
         return HStack(spacing: 2.5) {
             Text(windowLabel)
@@ -523,7 +574,7 @@ public struct ConcentricRingView: View {
             Text(pct)
                 .font(.system(size: m.rowFontSize + 0.8, weight: .bold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(reading.remainingFraction == nil ? secondaryTextColor.opacity(0.7) : pctColor)
+                .foregroundStyle(resolvedPctColor)
 
             if !timing.isEmpty {
                 Text("· \(timing)")
@@ -594,7 +645,10 @@ public struct ConcentricRingView: View {
         return energy.secondaryNumber
     }
 
-    private func timingText(for reading: RingReading) -> String {
+    private func timingText(for reading: RingReading, blockReason: QuotaWindowRestriction? = nil) -> String {
+        if let blockReason {
+            return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
+        }
         if let override = reading.subtitleOverride, !override.isEmpty {
             return L10n.localizedSubtitleOverride(override, language: language)
         }

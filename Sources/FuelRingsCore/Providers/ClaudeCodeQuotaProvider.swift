@@ -140,18 +140,21 @@ public struct ClaudeCodeQuotaProvider: Sendable {
             }
 
             let parsed = try ClaudeCodeQuotaParser.parseUsageResponse(data: data)
+            let hasAnyWindow = (parsed[.claude5h] != nil || parsed[.claude7d] != nil)
             var result: [RingID: RingReading] = [:]
             result[.claude5h] = parsed[.claude5h] ?? RingReading(
                 id: .claude5h,
                 remainingFraction: nil,
-                subtitleOverride: "无数据",
-                statusNote: "Claude Code 未返回 5h 窗口"
+                subtitleOverride: hasAnyWindow ? nil : "无数据",
+                statusNote: "Claude Code 未返回 5h 窗口",
+                isNotApplicable: hasAnyWindow
             )
             result[.claude7d] = parsed[.claude7d] ?? RingReading(
                 id: .claude7d,
                 remainingFraction: nil,
-                subtitleOverride: "无数据",
-                statusNote: "Claude Code 未返回 7天窗口"
+                subtitleOverride: hasAnyWindow ? nil : "无数据",
+                statusNote: "Claude Code 未返回 7天窗口",
+                isNotApplicable: hasAnyWindow
             )
 
             let status = ProviderStatus(providerName: "Claude Code", state: .ok(detail: "已连接 (OAuth)"), updatedAt: now)

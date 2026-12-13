@@ -81,6 +81,8 @@ public struct CodexExtras: Equatable, Codable, Sendable {
     public let hasExtraCredits: Bool
     public let unlimitedCredits: Bool
     public let extraCreditsBalance: String?
+    public let isAllowed: Bool?
+    public let limitReached: Bool?
 
     public init(
         planType: String? = nil,
@@ -88,7 +90,9 @@ public struct CodexExtras: Equatable, Codable, Sendable {
         resetCreditsApplicable: Int? = nil,
         hasExtraCredits: Bool = false,
         unlimitedCredits: Bool = false,
-        extraCreditsBalance: String? = nil
+        extraCreditsBalance: String? = nil,
+        isAllowed: Bool? = nil,
+        limitReached: Bool? = nil
     ) {
         self.planType = planType
         self.resetCreditsAvailable = resetCreditsAvailable
@@ -96,7 +100,14 @@ public struct CodexExtras: Equatable, Codable, Sendable {
         self.hasExtraCredits = hasExtraCredits
         self.unlimitedCredits = unlimitedCredits
         self.extraCreditsBalance = extraCreditsBalance
+        self.isAllowed = isAllowed
+        self.limitReached = limitReached
     }
+}
+
+public enum QuotaWindowRestriction: Equatable, Codable, Sendable {
+    case weeklyExhausted
+    case accountRestricted
 }
 
 public enum RingID: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -318,8 +329,10 @@ public struct RingReading: Equatable, Codable, Sendable {
     public let subtitleOverride: String?
     public let statusNote: String?
     private let cached: Bool?
+    private let notApplicable: Bool?
 
     public var isCached: Bool { cached == true }
+    public var isNotApplicable: Bool { notApplicable == true }
 
     public init(
         id: RingID,
@@ -327,7 +340,8 @@ public struct RingReading: Equatable, Codable, Sendable {
         resetAt: Date? = nil,
         subtitleOverride: String? = nil,
         statusNote: String? = nil,
-        isCached: Bool = false
+        isCached: Bool = false,
+        isNotApplicable: Bool = false
     ) {
         self.id = id
         if let remainingFraction {
@@ -339,6 +353,7 @@ public struct RingReading: Equatable, Codable, Sendable {
         self.subtitleOverride = subtitleOverride
         self.statusNote = statusNote
         self.cached = isCached ? true : nil
+        self.notApplicable = isNotApplicable ? true : nil
     }
 
     public var remainingPercentageInt: Int? {
@@ -460,10 +475,49 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         readings[id] ?? RingReading(id: id, remainingFraction: nil)
     }
 
+    /// Returns visible windows for a provider, omitting windows marked `isNotApplicable`
+    /// while falling back to both windows if neither is applicable so cards never render blank.
+    public func visibleWindowIDs(for category: RingCategory) -> [RingID] {
+        let candidates = [category.shortWindowID, category.longWindowID]
+        let visible = candidates.filter { !reading(for: $0).isNotApplicable }
+        return visible.isEmpty ? candidates : visible
+    }
+
+    public func isProviderRestricted(for category: RingCategory) -> Bool {
+        guard category == .codex, let extras = codexExtras else { return false }
+        return extras.isAllowed == false || extras.limitReached == true
+    }
+
+    public func windowBlockReason(for id: RingID) -> QuotaWindowRestriction? {
+        let cat = id.category
+        if id == cat.shortWindowID {
+            let longReading = reading(for: cat.longWindowID)
+            if !longReading.isNotApplicable, longReading.remainingPercentageInt == 0 {
+                return .weeklyExhausted
+            }
+            if isProviderRestricted(for: cat) {
+                return .accountRestricted
+            }
+        } else if id == cat.longWindowID {
+            if isProviderRestricted(for: cat), reading(for: id).remainingPercentageInt != 0 {
+                return .accountRestricted
+            }
+        }
+        return nil
+    }
+
+    public func isShortWindowBlocked(for category: RingCategory) -> Bool {
+        windowBlockReason(for: category.shortWindowID) != nil
+    }
+
     public func lowestRemainingPercentage(for categories: [RingCategory]? = nil) -> Int? {
         let cats = categories ?? activeCategories
         let targetIDs = RingID.allCases.filter { cats.contains($0.category) }
-        return targetIDs.compactMap { reading(for: $0).remainingPercentageInt }.min()
+        return targetIDs.compactMap { id -> Int? in
+            let r = reading(for: id)
+            guard !r.isNotApplicable else { return nil }
+            return r.remainingPercentageInt
+        }.min()
     }
 
     public func applyingDisplaySettings(_ settings: WidgetSettings) -> QuotaSnapshot {
@@ -496,6 +550,9 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
             let lhs = reading(for: id)
             let rhs = previous.reading(for: id)
             if lhs.remainingPercentageInt != rhs.remainingPercentageInt {
+                return true
+            }
+            if lhs.isNotApplicable != rhs.isNotApplicable {
                 return true
             }
             if lhs.subtitleOverride != rhs.subtitleOverride {

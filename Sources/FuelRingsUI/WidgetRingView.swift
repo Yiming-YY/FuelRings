@@ -18,6 +18,7 @@ public struct WidgetRingView: View {
     public let surface: WidgetSurfaceAppearance
     public let isAccentedMode: Bool
     public let language: ResolvedLanguage
+    public let blockReason: QuotaWindowRestriction?
 
     public init(
         reading: RingReading,
@@ -26,7 +27,8 @@ public struct WidgetRingView: View {
         themeColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
         surface: WidgetSurfaceAppearance? = nil,
         isAccentedMode: Bool = false,
-        language: ResolvedLanguage = .zhHans
+        language: ResolvedLanguage = .zhHans,
+        blockReason: QuotaWindowRestriction? = nil
     ) {
         self.reading = reading
         self.now = now
@@ -35,6 +37,7 @@ public struct WidgetRingView: View {
         self.surface = surface ?? .custom(themeColor)
         self.isAccentedMode = isAccentedMode
         self.language = language
+        self.blockReason = blockReason
     }
 
     public var body: some View {
@@ -83,6 +86,9 @@ public struct WidgetRingView: View {
     ) -> some View {
         HStack(spacing: spacing) {
             ringCircle(ringSize: ringSize, strokeWidth: strokeWidth, iconSize: iconSize)
+                .saturation(blockReason != nil ? 0.14 : 1.0)
+                .brightness((!isAccentedMode && !surface.isLightSurface && blockReason != nil) ? 0.06 : 0.0)
+                .opacity(blockReason != nil ? 0.58 : 1.0)
 
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(percentageText)
@@ -151,12 +157,20 @@ public struct WidgetRingView: View {
 
     private var percentTextColor: Color {
         if isAccentedMode {
-            return Color.primary.opacity(reading.remainingFraction == nil ? 0.55 : 0.98)
+            if reading.remainingFraction == nil {
+                return Color.primary.opacity(0.55)
+            }
+            return Color.primary.opacity(blockReason != nil ? 0.74 : 0.98)
         }
         guard reading.remainingFraction != nil else {
             return surface.isLightSurface
                 ? Color(red: 0.44, green: 0.44, blue: 0.47).opacity(0.75)
                 : Color.white.opacity(0.55)
+        }
+        if blockReason != nil {
+            return surface.isLightSurface
+                ? Color(red: 0.34, green: 0.34, blue: 0.38).opacity(0.84)
+                : Color.white.opacity(0.76)
         }
         let energy = QuotaRingColorPalette.energyColors(for: reading.id.category, surface: surface)
         let isLong = (reading.id == reading.id.category.longWindowID)
@@ -192,6 +206,9 @@ public struct WidgetRingView: View {
     }
 
     private var subtitleText: String {
+        if let blockReason {
+            return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
+        }
         if let override = reading.subtitleOverride, !override.isEmpty {
             return L10n.localizedSubtitleOverride(override, language: language)
         }

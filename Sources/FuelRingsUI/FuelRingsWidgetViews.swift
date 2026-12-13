@@ -241,7 +241,9 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                                 surface: surface,
                                 isAccentedMode: isAccentedMode,
                                 language: language,
-                                itemCount: categories.count
+                                itemCount: categories.count,
+                                shortBlockReason: snapshot.windowBlockReason(for: category.shortWindowID),
+                                longBlockReason: snapshot.windowBlockReason(for: category.longWindowID)
                             )
                         }
                     }
@@ -260,37 +262,29 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         activeCategories: [RingCategory],
         language: ResolvedLanguage
     ) -> some View {
-        let shortRowIDs = activeCategories.map(\.shortWindowID)
-        let longRowIDs = activeCategories.map(\.longWindowID)
-
         switch layout {
         case .small:
             EmptyView()
 
         case .gridMedium:
             if activeCategories.count == 1, let single = activeCategories.first {
+                let visibleIDs = snapshot.visibleWindowIDs(for: single)
                 VStack(spacing: 10) {
                     headerRow(compact: true, surface: surface, language: language)
                     Spacer(minLength: 0)
                     HStack(spacing: 12) {
-                        WidgetRingView(
-                            reading: snapshot.reading(for: single.shortWindowID),
-                            now: now,
-                            style: .gridMediumSingle,
-                            themeColor: themeColor,
-                            surface: surface,
-                            isAccentedMode: isAccentedMode,
-                            language: language
-                        )
-                        WidgetRingView(
-                            reading: snapshot.reading(for: single.longWindowID),
-                            now: now,
-                            style: .gridMediumSingle,
-                            themeColor: themeColor,
-                            surface: surface,
-                            isAccentedMode: isAccentedMode,
-                            language: language
-                        )
+                        ForEach(visibleIDs) { id in
+                            WidgetRingView(
+                                reading: snapshot.reading(for: id),
+                                now: now,
+                                style: .gridMediumSingle,
+                                themeColor: themeColor,
+                                surface: surface,
+                                isAccentedMode: isAccentedMode,
+                                language: language,
+                                blockReason: snapshot.windowBlockReason(for: id)
+                            )
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -298,37 +292,32 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 .padding(.vertical, 11)
             } else {
                 let cellStyle: RingVisualStyle = activeCategories.count == 2 ? .gridMediumTwoColumn : .gridMedium
-                let rowSpacing: CGFloat = activeCategories.count == 2 ? 14 : 8
+                let columnSpacing: CGFloat = activeCategories.count == 2 ? 14 : 8
                 VStack(spacing: 10) {
                     headerRow(compact: true, surface: surface, language: language)
-                    VStack(spacing: 12) {
-                        HStack(spacing: rowSpacing) {
-                            ForEach(shortRowIDs) { id in
-                                WidgetRingView(
-                                    reading: snapshot.reading(for: id),
-                                    now: now,
-                                    style: cellStyle,
-                                    themeColor: themeColor,
-                                    surface: surface,
-                                    isAccentedMode: isAccentedMode,
-                                    language: language
-                                )
+                    HStack(alignment: .center, spacing: columnSpacing) {
+                        ForEach(activeCategories) { category in
+                            let visibleIDs = snapshot.visibleWindowIDs(for: category)
+                            VStack(spacing: 12) {
+                                Spacer(minLength: 0)
+                                ForEach(visibleIDs) { id in
+                                    WidgetRingView(
+                                        reading: snapshot.reading(for: id),
+                                        now: now,
+                                        style: cellStyle,
+                                        themeColor: themeColor,
+                                        surface: surface,
+                                        isAccentedMode: isAccentedMode,
+                                        language: language,
+                                        blockReason: snapshot.windowBlockReason(for: id)
+                                    )
+                                }
+                                Spacer(minLength: 0)
                             }
-                        }
-                        HStack(spacing: rowSpacing) {
-                            ForEach(longRowIDs) { id in
-                                WidgetRingView(
-                                    reading: snapshot.reading(for: id),
-                                    now: now,
-                                    style: cellStyle,
-                                    themeColor: themeColor,
-                                    surface: surface,
-                                    isAccentedMode: isAccentedMode,
-                                    language: language
-                                )
-                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
@@ -344,11 +333,20 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
     ) -> some View {
         let shortReading = snapshot.reading(for: category.shortWindowID)
         let longReading = snapshot.reading(for: category.longWindowID)
+        let visibleIDs = snapshot.visibleWindowIDs(for: category)
+        let showShort = visibleIDs.contains(category.shortWindowID)
+        let showLong = visibleIDs.contains(category.longWindowID)
+        let isSingleWindow = (showShort != showLong)
+        let shortBlock = snapshot.windowBlockReason(for: category.shortWindowID)
+        let longBlock = snapshot.windowBlockReason(for: category.longWindowID)
         let isLight = surface.isLightSurface
         let energy = QuotaRingColorPalette.energyColors(for: category, surface: surface)
         let longPctColor: Color = {
             if isAccentedMode {
-                return Color.primary.opacity(longReading.remainingFraction == nil ? 0.50 : 0.90)
+                return Color.primary.opacity((longReading.remainingFraction == nil || longBlock != nil) ? 0.50 : 0.90)
+            }
+            if longBlock != nil {
+                return isLight ? Color.black.opacity(0.42) : Color.white.opacity(0.45)
             }
             if let pct = longReading.remainingPercentageInt, pct <= 15 {
                 return energy.lowWarningNumberColor(isLight: isLight)
@@ -358,27 +356,51 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
         return HStack(spacing: 16) {
             ZStack {
-                FuelRingArcView(
-                    pathDiameter: 76.4,
-                    strokeWidth: 9.2,
-                    fraction: longReading.remainingFraction,
-                    colors: energy,
-                    surface: surface,
-                    isAccentedMode: isAccentedMode,
-                    isOuterWindow: true
-                )
+                if isSingleWindow {
+                    let reading = showLong ? longReading : shortReading
+                    let block = showLong ? longBlock : shortBlock
+                    let singleStroke: CGFloat = 11.2
+                    FuelRingArcView(
+                        pathDiameter: 85.6 - singleStroke,
+                        strokeWidth: singleStroke,
+                        fraction: reading.remainingFraction,
+                        colors: energy,
+                        surface: surface,
+                        isAccentedMode: isAccentedMode,
+                        isOuterWindow: showLong
+                    )
+                    .saturation(block != nil ? 0.14 : 1.0)
+                    .brightness((!isAccentedMode && !isLight && block != nil) ? 0.06 : 0.0)
+                    .opacity(block != nil ? 0.58 : 1.0)
+                } else {
+                    FuelRingArcView(
+                        pathDiameter: 76.4,
+                        strokeWidth: 9.2,
+                        fraction: longReading.remainingFraction,
+                        colors: energy,
+                        surface: surface,
+                        isAccentedMode: isAccentedMode,
+                        isOuterWindow: true
+                    )
+                    .saturation(longBlock != nil ? 0.14 : 1.0)
+                    .brightness((!isAccentedMode && !isLight && longBlock != nil) ? 0.06 : 0.0)
+                    .opacity(longBlock != nil ? 0.58 : 1.0)
 
-                FuelRingArcView(
-                    pathDiameter: 50.4,
-                    strokeWidth: 9.2,
-                    fraction: shortReading.remainingFraction,
-                    colors: energy,
-                    surface: surface,
-                    isAccentedMode: isAccentedMode,
-                    isOuterWindow: false
-                )
+                    FuelRingArcView(
+                        pathDiameter: 50.4,
+                        strokeWidth: 9.2,
+                        fraction: shortReading.remainingFraction,
+                        colors: energy,
+                        surface: surface,
+                        isAccentedMode: isAccentedMode,
+                        isOuterWindow: false
+                    )
+                    .saturation(shortBlock != nil ? 0.14 : 1.0)
+                    .brightness((!isAccentedMode && !isLight && shortBlock != nil) ? 0.06 : 0.0)
+                    .opacity(shortBlock != nil ? 0.58 : 1.0)
+                }
 
-                singleCenterGlyph(category, size: 20, isLight: isLight)
+                singleCenterGlyph(category, size: isSingleWindow ? 22 : 20, isLight: isLight)
             }
             .frame(width: 85.6, height: 85.6)
 
@@ -391,27 +413,33 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                             : (isLight ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color.white.opacity(0.96))
                     )
 
-                singleWindowProgressRow(
-                    pctColor: isAccentedMode
-                        ? Color.primary.opacity(shortReading.remainingFraction == nil ? 0.55 : 0.96)
-                        : energy.numberHighlight,
-                    barGradient: LinearGradient(colors: [energy.start, energy.end], startPoint: .leading, endPoint: .trailing),
-                    energy: energy,
-                    surface: surface,
-                    windowLabel: "5h",
-                    reading: shortReading,
-                    language: language
-                )
+                if showShort {
+                    singleWindowProgressRow(
+                        pctColor: isAccentedMode
+                            ? Color.primary.opacity(shortReading.remainingFraction == nil ? 0.50 : (shortBlock != nil ? 0.74 : 0.96))
+                            : (shortBlock != nil ? (isLight ? Color.black.opacity(0.62) : Color.white.opacity(0.76)) : energy.numberHighlight),
+                        barGradient: LinearGradient(colors: [energy.start, energy.end], startPoint: .leading, endPoint: .trailing),
+                        energy: energy,
+                        surface: surface,
+                        windowLabel: "5h",
+                        reading: shortReading,
+                        language: language,
+                        blockReason: shortBlock
+                    )
+                }
 
-                singleWindowProgressRow(
-                    pctColor: longPctColor,
-                    barGradient: LinearGradient(colors: [energy.start.opacity(0.92), energy.end.opacity(0.90)], startPoint: .leading, endPoint: .trailing),
-                    energy: energy,
-                    surface: surface,
-                    windowLabel: category.longWindowID.longPeriodLabel(language),
-                    reading: longReading,
-                    language: language
-                )
+                if showLong {
+                    singleWindowProgressRow(
+                        pctColor: longPctColor,
+                        barGradient: LinearGradient(colors: [energy.start.opacity(0.92), energy.end.opacity(0.90)], startPoint: .leading, endPoint: .trailing),
+                        energy: energy,
+                        surface: surface,
+                        windowLabel: category.longWindowID.longPeriodLabel(language),
+                        reading: longReading,
+                        language: language,
+                        blockReason: longBlock
+                    )
+                }
             }
             .frame(maxWidth: .infinity)
         }
@@ -424,11 +452,15 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         surface: WidgetSurfaceAppearance,
         windowLabel: String,
         reading: RingReading,
-        language: ResolvedLanguage
+        language: ResolvedLanguage,
+        blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let isLight = surface.isLightSurface
         let pct = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
         let timing: String = {
+            if let blockReason {
+                return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
+            }
             if let override = reading.subtitleOverride, !override.isEmpty {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }
@@ -441,6 +473,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
             return L10n.string(.waitSync, language: language)
         }()
         let fraction = reading.remainingFraction ?? 0.0
+        let isDimmed = (blockReason != nil)
 
         return VStack(spacing: 3) {
             HStack(spacing: 5) {
@@ -455,7 +488,11 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 Text(pct)
                     .font(.system(size: 14.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(reading.remainingFraction == nil ? (isLight ? Color.black.opacity(0.40) : Color.white.opacity(0.45)) : pctColor)
+                    .foregroundStyle(
+                        reading.remainingFraction == nil
+                            ? (isLight ? Color.black.opacity(0.40) : Color.white.opacity(0.45))
+                            : (isDimmed ? (isLight ? Color.black.opacity(0.62) : Color.white.opacity(0.76)) : pctColor)
+                    )
 
                 Spacer(minLength: 4)
 
@@ -491,10 +528,14 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                             Capsule(style: .continuous)
                                 .fill(Color.primary)
                                 .frame(width: max(geo.size.width * CGFloat(fraction), 3.5))
+                                .opacity(isDimmed ? 0.58 : 1.0)
                         } else {
                             Capsule(style: .continuous)
                                 .fill(barGradient)
                                 .frame(width: max(geo.size.width * CGFloat(fraction), 3.5))
+                                .saturation(isDimmed ? 0.14 : 1.0)
+                                .brightness((!isLight && isDimmed) ? 0.06 : 0.0)
+                                .opacity(isDimmed ? 0.58 : 1.0)
                         }
                     }
                 }
@@ -561,6 +602,20 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
                         .background(badgeBg, in: Capsule())
+                }
+
+                if snapshot.isProviderRestricted(for: .codex) {
+                    Text(L10n.string(.accountRestricted, language: language))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundStyle(isAccentedMode ? Color.primary : Color(red: 1.0, green: 0.48, blue: 0.28))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            isAccentedMode ? Color.primary.opacity(0.14) : Color(red: 1.0, green: 0.36, blue: 0.24).opacity(0.16),
+                            in: Capsule()
+                        )
                 }
 
                 if let vouchers = extras.resetCreditsAvailable {

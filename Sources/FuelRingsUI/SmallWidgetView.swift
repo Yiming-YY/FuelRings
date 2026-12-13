@@ -87,7 +87,9 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
                 themeColor: themeColor,
                 surface: surface,
                 isAccentedMode: isAccentedMode,
-                language: lang
+                language: lang,
+                shortBlockReason: snapshot.windowBlockReason(for: category.shortWindowID),
+                longBlockReason: snapshot.windowBlockReason(for: category.longWindowID)
             )
 
             Spacer(minLength: 0)

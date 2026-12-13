@@ -288,8 +288,8 @@ extension QuotaMenuPopoverView {
         let themeColor = model.settings.resolvedThemeColor
         let shortColor = QuotaRingColorPalette.primaryColor(for: category, themeColor: themeColor)
         let longColor = QuotaRingColorPalette.secondaryColor(for: category, themeColor: themeColor)
-        let shortReading = model.snapshot.reading(for: category.shortWindowID)
-        let longReading = model.snapshot.reading(for: category.longWindowID)
+        let visibleIDs = model.snapshot.visibleWindowIDs(for: category)
+        let isRestricted = model.snapshot.isProviderRestricted(for: category)
 
         return VStack(spacing: 7) {
             HStack(spacing: 7) {
@@ -306,6 +306,10 @@ extension QuotaMenuPopoverView {
                         .padding(.horizontal, 5.5)
                         .padding(.vertical, 1.5)
                         .background(Color.white.opacity(0.12), in: Capsule())
+                }
+
+                if isRestricted {
+                    restrictedBadge(language: language)
                 }
 
                 Spacer(minLength: 4)
@@ -344,21 +348,17 @@ extension QuotaMenuPopoverView {
                 }
             }
 
-            windowDetailRow(
-                label: L10n.string(.shortWindow5h, language: language),
-                reading: shortReading,
-                barColor: shortColor,
-                now: now,
-                language: language
-            )
-
-            windowDetailRow(
-                label: L10n.string(.longWindow7d, language: language),
-                reading: longReading,
-                barColor: longColor,
-                now: now,
-                language: language
-            )
+            ForEach(visibleIDs) { id in
+                let isShort = (id == category.shortWindowID)
+                windowDetailRow(
+                    label: L10n.string(isShort ? .shortWindow5h : .longWindow7d, language: language),
+                    reading: model.snapshot.reading(for: id),
+                    barColor: isShort ? shortColor : longColor,
+                    now: now,
+                    language: language,
+                    blockReason: model.snapshot.windowBlockReason(for: id)
+                )
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9.5)
@@ -377,8 +377,8 @@ extension QuotaMenuPopoverView {
         let themeColor = model.settings.resolvedThemeColor
         let shortColor = QuotaRingColorPalette.primaryColor(for: category, themeColor: themeColor)
         let longColor = QuotaRingColorPalette.secondaryColor(for: category, themeColor: themeColor)
-        let shortReading = model.snapshot.reading(for: category.shortWindowID)
-        let longReading = model.snapshot.reading(for: category.longWindowID)
+        let visibleIDs = model.snapshot.visibleWindowIDs(for: category)
+        let isRestricted = model.snapshot.isProviderRestricted(for: category)
         let sourceSummary = providerSourceSummary(for: category, language: language)
         let intervalText = refreshIntervalBadge(language: language)
 
@@ -397,6 +397,10 @@ extension QuotaMenuPopoverView {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.white.opacity(0.12), in: Capsule())
+                }
+
+                if isRestricted {
+                    restrictedBadge(language: language)
                 }
 
                 Spacer(minLength: 4)
@@ -436,20 +440,17 @@ extension QuotaMenuPopoverView {
             }
 
             HStack(spacing: 9) {
-                singleWindowTile(
-                    label: L10n.string(.shortWindow5h, language: language),
-                    reading: shortReading,
-                    barColor: shortColor,
-                    now: now,
-                    language: language
-                )
-                singleWindowTile(
-                    label: L10n.string(.longWindow7d, language: language),
-                    reading: longReading,
-                    barColor: longColor,
-                    now: now,
-                    language: language
-                )
+                ForEach(visibleIDs) { id in
+                    let isShort = (id == category.shortWindowID)
+                    singleWindowTile(
+                        label: L10n.string(isShort ? .shortWindow5h : .longWindow7d, language: language),
+                        reading: model.snapshot.reading(for: id),
+                        barColor: isShort ? shortColor : longColor,
+                        now: now,
+                        language: language,
+                        blockReason: model.snapshot.windowBlockReason(for: id)
+                    )
+                }
             }
 
             Divider().overlay(Color.white.opacity(0.08))
@@ -491,11 +492,16 @@ extension QuotaMenuPopoverView {
         reading: RingReading,
         barColor: Color,
         now: Date,
-        language: ResolvedLanguage
+        language: ResolvedLanguage,
+        blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let fraction = reading.remainingFraction ?? 0.0
         let pctText = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
+        let isDimmed = (blockReason != nil)
         let relativeText: String = {
+            if let blockReason {
+                return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
+            }
             if let override = reading.subtitleOverride, !override.isEmpty {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }
@@ -528,7 +534,11 @@ extension QuotaMenuPopoverView {
             Text(pctText)
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(reading.remainingFraction == nil ? Color.white.opacity(0.45) : Color.white.opacity(0.98))
+                .foregroundStyle(
+                    reading.remainingFraction == nil
+                        ? Color.white.opacity(0.45)
+                        : (isDimmed ? Color.white.opacity(0.76) : Color.white.opacity(0.98))
+                )
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -539,6 +549,9 @@ extension QuotaMenuPopoverView {
                         Capsule(style: .continuous)
                             .fill(barColor)
                             .frame(width: max(geo.size.width * CGFloat(fraction), 4))
+                            .saturation(isDimmed ? 0.14 : 1.0)
+                            .brightness(isDimmed ? 0.06 : 0.0)
+                            .opacity(isDimmed ? 0.58 : 1.0)
                     }
                 }
             }
@@ -548,13 +561,13 @@ extension QuotaMenuPopoverView {
                 Text(relativeText)
                     .font(.system(size: 10.5, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.78))
+                    .foregroundStyle(Color.white.opacity(isDimmed ? 0.68 : 0.78))
                     .lineLimit(1)
 
                 Text(exactText)
                     .font(.system(size: 9.5))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.70))
+                    .foregroundStyle(Color.white.opacity(isDimmed ? 0.60 : 0.70))
                     .lineLimit(1)
             }
         }
@@ -616,16 +629,34 @@ extension QuotaMenuPopoverView {
         }
     }
 
+    private func restrictedBadge(language: ResolvedLanguage) -> some View {
+        Text(L10n.string(.accountRestricted, language: language))
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(Color(red: 1.0, green: 0.56, blue: 0.36))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Color(red: 1.0, green: 0.36, blue: 0.24).opacity(0.18), in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(Color(red: 1.0, green: 0.42, blue: 0.28).opacity(0.32), lineWidth: 0.6)
+            )
+    }
+
     private func windowDetailRow(
         label: String,
         reading: RingReading,
         barColor: Color,
         now: Date,
-        language: ResolvedLanguage
+        language: ResolvedLanguage,
+        blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let fraction = reading.remainingFraction ?? 0.0
         let pctText = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
+        let isDimmed = (blockReason != nil)
         let resetText: String = {
+            if let blockReason {
+                return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
+            }
             if let override = reading.subtitleOverride, !override.isEmpty {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }
@@ -655,12 +686,16 @@ extension QuotaMenuPopoverView {
                 Text(resetText)
                     .font(.system(size: 10.5))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.56))
+                    .foregroundStyle(Color.white.opacity(isDimmed ? 0.64 : 0.56))
 
                 Text(pctText)
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(reading.remainingFraction == nil ? Color.white.opacity(0.45) : Color.white.opacity(0.95))
+                    .foregroundStyle(
+                        reading.remainingFraction == nil
+                            ? Color.white.opacity(0.45)
+                            : (isDimmed ? Color.white.opacity(0.76) : Color.white.opacity(0.95))
+                    )
                     .frame(minWidth: 34, alignment: .trailing)
             }
 
@@ -673,6 +708,9 @@ extension QuotaMenuPopoverView {
                         Capsule(style: .continuous)
                             .fill(barColor)
                             .frame(width: max(geo.size.width * CGFloat(fraction), 4))
+                            .saturation(isDimmed ? 0.14 : 1.0)
+                            .brightness(isDimmed ? 0.06 : 0.0)
+                            .opacity(isDimmed ? 0.58 : 1.0)
                     }
                 }
             }

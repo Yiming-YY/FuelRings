@@ -838,4 +838,323 @@ final class FuelRingsCoreTests: XCTestCase {
         XCTAssertEqual(events.count, 1)
         XCTAssertEqual(events[0].body, "Claude 5hが 100% に回復しました")
     }
+
+    func testCodexAllowedFalseLimitReachedSwappedWindowsAndNegativeClamping() throws {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+
+        let swappedAndRestrictedJSON = Data("""
+        {
+          "rate_limit": {
+            "allowed": false,
+            "limit_reached": true,
+            "primary_window": {
+              "used_percent": -12,
+              "limit_window_seconds": 604800,
+              "reset_after_seconds": 86400
+            },
+            "secondary_window": {
+              "used_percent": 135,
+              "limit_window_seconds": 18000,
+              "reset_after_seconds": 3600
+            }
+          }
+        }
+        """.utf8)
+
+        let parsed = try CodexQuotaParser.parseUsageResponse(data: swappedAndRestrictedJSON, now: now)
+        XCTAssertEqual(parsed.secondary7d?.remainingPercentageInt, 100)
+        XCTAssertEqual(parsed.primary5h?.remainingPercentageInt, 0)
+        XCTAssertEqual(parsed.extras?.isAllowed, false)
+        XCTAssertEqual(parsed.extras?.limitReached, true)
+
+        let sameSideLongJSON = Data("""
+        {
+          "plan_type": "business",
+          "rate_limit": {
+            "primary_window": {
+              "used_percent": 40,
+              "limit_window_seconds": 604800,
+              "reset_after_seconds": 86400
+            },
+            "secondary_window": {
+              "used_percent": 10,
+              "limit_window_seconds": 86400,
+              "reset_after_seconds": 3600
+            }
+          }
+        }
+        """.utf8)
+
+        let sameSide = try CodexQuotaParser.parseUsageResponse(data: sameSideLongJSON, now: now)
+        XCTAssertEqual(sameSide.primary5h?.remainingPercentageInt, 90)
+        XCTAssertEqual(sameSide.secondary7d?.remainingPercentageInt, 60)
+    }
+
+    func testAntigravityWeeklyOnlyAndNotApplicableMessage() throws {
+        // Case A: Real Antigravity Pro/Ultra weekly-exhausted payload where 5h still has remaining_fraction: 1
+        // alongside disabled: true and weekly limit message -> keep dual rings & block short window via weeklyExhausted.
+        let agyWeeklyExhausted = Data("""
+        {
+          "status": "SUCCESS",
+          "command": {
+            "name": "usage",
+            "data": {
+              "groups": [
+                {
+                  "name": "Gemini Models",
+                  "buckets": [
+                    {
+                      "id": "gemini-weekly",
+                      "window": "weekly",
+                      "remaining_fraction": 0.45,
+                      "reset_time": "2026-12-18T00:00:00Z"
+                    }
+                  ]
+                },
+                {
+                  "name": "Claude and GPT models",
+                  "buckets": [
+                    {
+                      "id": "3p-weekly",
+                      "window": "weekly",
+                      "remaining_fraction": 0.0,
+                      "reset_time": "2026-12-18T00:00:00Z",
+                      "description": "You have hit your weekly limit, it refreshes in 2 days, 20 hours."
+                    },
+                    {
+                      "id": "3p-5h",
+                      "window": "5h",
+                      "disabled": true,
+                      "remaining_fraction": 1.0,
+                      "description": "You have hit your weekly limit, the 5-hour limit does not currently apply. Your weekly limit will fully refresh in 2 days, 20 hours."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+        """.utf8)
+
+        let agyParsed = try AntigravityQuotaParser.parseAgyUsageJSON(data: agyWeeklyExhausted)
+        XCTAssertEqual(agyParsed[.geminiWeekly]?.remainingPercentageInt, 45)
+        XCTAssertNil(agyParsed[.gemini5h])
+        XCTAssertEqual(agyParsed[.claude7d]?.remainingPercentageInt, 0)
+        XCTAssertFalse(agyParsed[.claude5h]?.isNotApplicable == true)
+        XCTAssertEqual(agyParsed[.claude5h]?.remainingPercentageInt, 100)
+
+        let snap = QuotaSnapshot(readings: agyParsed, diagnostics: [], fetchedAt: Date(timeIntervalSince1970: 1_797_000_000))
+        XCTAssertEqual(snap.visibleWindowIDs(for: .claude), [.claude5h, .claude7d])
+        XCTAssertEqual(snap.windowBlockReason(for: .claude5h), .weeklyExhausted)
+
+        // Case B: Plan-level disabled/absent 5h (no remainingFraction returned).
+        let summaryWeeklyOnly = Data("""
+        {
+          "groups": [
+            {
+              "displayName": "Gemini Models",
+              "buckets": [
+                {
+                  "bucketId": "gemini-weekly",
+                  "window": "weekly",
+                  "remainingFraction": 0.62,
+                  "resetTime": "2026-12-18T00:00:00Z"
+                }
+              ]
+            },
+            {
+              "displayName": "Claude Models",
+              "buckets": [
+                {
+                  "bucketId": "3p-weekly",
+                  "window": "weekly",
+                  "remainingFraction": 0.80,
+                  "resetTime": "2026-12-18T00:00:00Z"
+                },
+                {
+                  "bucketId": "3p-5h",
+                  "window": "5h",
+                  "disabled": true,
+                  "note": "5-hour limit does not currently apply for this plan"
+                }
+              ]
+            }
+          ]
+        }
+        """.utf8)
+
+        let summaryParsed = try AntigravityQuotaParser.parseQuotaSummary(data: summaryWeeklyOnly)
+        XCTAssertEqual(summaryParsed[.geminiWeekly]?.remainingPercentageInt, 62)
+        XCTAssertNil(summaryParsed[.gemini5h])
+        XCTAssertTrue(summaryParsed[.claude5h]?.isNotApplicable == true)
+    }
+
+    func testSingleWindowVisibilityAndWeeklyExhaustedBlocking() throws {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let snap = DemoData.edgeCaseSnapshot(now: now)
+
+        XCTAssertEqual(snap.visibleWindowIDs(for: .claude), [.claude5h, .claude7d])
+        XCTAssertEqual(snap.visibleWindowIDs(for: .gemini), [.geminiWeekly])
+        XCTAssertEqual(snap.visibleWindowIDs(for: .codex), [.codex7d])
+
+        XCTAssertEqual(snap.windowBlockReason(for: .claude5h), .weeklyExhausted)
+        XCTAssertNil(snap.windowBlockReason(for: .claude7d))
+        XCTAssertTrue(snap.isShortWindowBlocked(for: .claude))
+        XCTAssertFalse(snap.isProviderRestricted(for: .claude))
+
+        XCTAssertNil(snap.windowBlockReason(for: .geminiWeekly))
+        XCTAssertFalse(snap.isShortWindowBlocked(for: .gemini))
+
+        XCTAssertTrue(snap.isProviderRestricted(for: .codex))
+        XCTAssertEqual(snap.windowBlockReason(for: .codex7d), .accountRestricted)
+        XCTAssertEqual(snap.lowestRemainingPercentage(for: [.gemini]), 62)
+
+        // Legacy snapshot without notApplicable or isAllowed fields decodes cleanly.
+        let legacyJSON = Data("""
+        {
+          "readings": [
+            "codex7d",
+            { "id": "codex7d", "remainingFraction": 0.5 }
+          ],
+          "diagnostics": [],
+          "fetchedAt": 1797000000,
+          "codexExtras": { "planType": "team", "hasExtraCredits": false, "unlimitedCredits": false }
+        }
+        """.utf8)
+        let decodedLegacy = try JSONDecoder().decode(QuotaSnapshot.self, from: legacyJSON)
+        XCTAssertFalse(decodedLegacy.reading(for: .codex5h).isNotApplicable)
+        XCTAssertNil(decodedLegacy.codexExtras?.isAllowed)
+        XCTAssertFalse(decodedLegacy.isProviderRestricted(for: .codex))
+
+        // hasMeaningfulChange detects changes to isNotApplicable and isAllowed.
+        var flippedSnap = snap
+        var updatedReadings = snap.readings
+        updatedReadings[.gemini5h] = RingReading(id: .gemini5h, remainingFraction: nil, isNotApplicable: false)
+        flippedSnap = QuotaSnapshot(
+            readings: updatedReadings,
+            diagnostics: snap.diagnostics,
+            fetchedAt: now,
+            codexExtras: snap.codexExtras
+        )
+        XCTAssertTrue(flippedSnap.hasMeaningfulChange(comparedTo: snap))
+
+        let allowedChanged = QuotaSnapshot(
+            readings: snap.readings,
+            diagnostics: snap.diagnostics,
+            fetchedAt: now,
+            codexExtras: CodexExtras(planType: "team", isAllowed: true, limitReached: false)
+        )
+        XCTAssertTrue(allowedChanged.hasMeaningfulChange(comparedTo: snap))
+    }
+
+    func testAlertEvaluatorSuppressesRecoveryWhenWeeklyExhaustedOrNotApplicable() {
+        let suiteName = "FuelRingsAlertBlockedTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let evaluator = QuotaAlertEvaluator(userDefaults: defaults)
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let settings = WidgetSettings(
+            demoMode: false,
+            enabledCategories: [.claude, .codex],
+            lowQuotaAlertEnabled: true,
+            lowQuotaThresholdPercent: 20,
+            fullRecoveryAlertEnabled: true,
+            language: .zhHans
+        )
+
+        let baseline = QuotaSnapshot(
+            readings: [
+                .claude5h: RingReading(id: .claude5h, remainingFraction: 0.40, resetAt: now.addingTimeInterval(3600)),
+                .claude7d: RingReading(id: .claude7d, remainingFraction: 0.0, resetAt: now.addingTimeInterval(86400)),
+                .codex5h: RingReading(id: .codex5h, remainingFraction: nil, isNotApplicable: true),
+                .codex7d: RingReading(id: .codex7d, remainingFraction: 0.80, resetAt: now.addingTimeInterval(86400))
+            ],
+            diagnostics: [],
+            fetchedAt: now,
+            visibleCategories: [.claude, .codex],
+            codexExtras: CodexExtras(planType: "team", isAllowed: false, limitReached: true)
+        )
+        XCTAssertTrue(evaluator.evaluate(snapshot: baseline, settings: settings, now: now).isEmpty)
+
+        // Claude 5h refills to 100%, but Claude 7d is 0% -> suppress spurious 5h full-recovery alert.
+        let blockedRefill = QuotaSnapshot(
+            readings: [
+                .claude5h: RingReading(id: .claude5h, remainingFraction: 1.0, resetAt: nil, subtitleOverride: "满额"),
+                .claude7d: RingReading(id: .claude7d, remainingFraction: 0.0, resetAt: now.addingTimeInterval(86400)),
+                .codex5h: RingReading(id: .codex5h, remainingFraction: nil, isNotApplicable: true),
+                .codex7d: RingReading(id: .codex7d, remainingFraction: 1.0, resetAt: nil, subtitleOverride: "满额")
+            ],
+            diagnostics: [],
+            fetchedAt: now.addingTimeInterval(3600),
+            visibleCategories: [.claude, .codex],
+            codexExtras: CodexExtras(planType: "team", isAllowed: false, limitReached: true)
+        )
+        let events = evaluator.evaluate(snapshot: blockedRefill, settings: settings, now: now.addingTimeInterval(3600))
+        XCTAssertFalse(events.contains(where: { $0.body.contains("Claude 5h") }))
+        XCTAssertFalse(events.contains(where: { $0.body.contains("Codex 5h") }))
+    }
+
+    func testAggregatorClearsCachedWindowWhenPlanBecomesSingleWindow() async {
+        actor MockFeed {
+            var step = 0
+            func nextCodex(now: Date) -> (readings: [RingID: RingReading], status: ProviderStatus, extras: CodexExtras?) {
+                step += 1
+                switch step {
+                case 1:
+                    // Plus dual-window baseline
+                    return (
+                        [
+                            .codex5h: RingReading(id: .codex5h, remainingFraction: 0.72, resetAt: now.addingTimeInterval(3600)),
+                            .codex7d: RingReading(id: .codex7d, remainingFraction: 0.65, resetAt: now.addingTimeInterval(86400))
+                        ],
+                        ProviderStatus(providerName: "Codex", state: .ok(detail: "已同步 (plus)"), updatedAt: now),
+                        CodexExtras(planType: "plus", isAllowed: true, limitReached: false)
+                    )
+                case 2:
+                    // Switched to Team single-window (5h becomes isNotApplicable)
+                    return (
+                        [
+                            .codex5h: RingReading(id: .codex5h, remainingFraction: nil, isNotApplicable: true),
+                            .codex7d: RingReading(id: .codex7d, remainingFraction: 0.90, resetAt: now.addingTimeInterval(86400))
+                        ],
+                        ProviderStatus(providerName: "Codex", state: .ok(detail: "已同步 (team)"), updatedAt: now),
+                        CodexExtras(planType: "team", isAllowed: true, limitReached: false)
+                    )
+                default:
+                    // Transient network error: should keep 7d cache, NOT resurrect old Plus 5h cache!
+                    return (
+                        [
+                            .codex5h: RingReading(id: .codex5h, remainingFraction: nil, subtitleOverride: "离线"),
+                            .codex7d: RingReading(id: .codex7d, remainingFraction: nil, subtitleOverride: "离线")
+                        ],
+                        ProviderStatus(providerName: "Codex", state: .error(message: "offline"), updatedAt: now),
+                        nil
+                    )
+                }
+            }
+        }
+
+        let feed = MockFeed()
+        let aggregator = QuotaAggregator(
+            fetchAntigravity: { _, now in ([:], ProviderStatus(providerName: "Antigravity", state: .ok(detail: "skip"), updatedAt: now)) },
+            fetchClaudeCode: { _, now in ([:], ProviderStatus(providerName: "Claude Code", state: .ok(detail: "skip"), updatedAt: now)) },
+            fetchCodex: { _, now in await feed.nextCodex(now: now) }
+        )
+
+        let settings = WidgetSettings(demoMode: false, enabledCategories: [.codex])
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+
+        let snap1 = await aggregator.refresh(settings: settings, now: now)
+        XCTAssertEqual(snap1.reading(for: .codex5h).remainingPercentageInt, 72)
+
+        let snap2 = await aggregator.refresh(settings: settings, now: now.addingTimeInterval(60))
+        XCTAssertTrue(snap2.reading(for: .codex5h).isNotApplicable)
+        XCTAssertEqual(snap2.visibleWindowIDs(for: .codex), [.codex7d])
+
+        let snap3 = await aggregator.refresh(settings: settings, now: now.addingTimeInterval(120))
+        XCTAssertNil(snap3.reading(for: .codex5h).remainingPercentageInt)
+        XCTAssertEqual(snap3.reading(for: .codex7d).remainingPercentageInt, 90)
+        XCTAssertTrue(snap3.reading(for: .codex7d).isCached)
+    }
 }

@@ -30,6 +30,11 @@ public enum AntigravityQuotaParser {
             let window: String?
             let remaining_fraction: Double?
             let reset_time: String?
+            let disabled: Bool?
+            let note: String?
+            let message: String?
+            let status: String?
+            let description: String?
         }
 
         struct Group: Decodable {
@@ -60,6 +65,11 @@ public enum AntigravityQuotaParser {
             let window: String?
             let resetTime: String?
             let remainingFraction: Double?
+            let disabled: Bool?
+            let note: String?
+            let message: String?
+            let status: String?
+            let description: String?
         }
 
         struct Group: Decodable {
@@ -171,15 +181,32 @@ public enum AntigravityQuotaParser {
                     fraction = nil
                 }
 
+                let isShortWindow = (targetID == .claude5h || targetID == .gemini5h)
+                let planNotice = isShortWindow
+                    ? planNotApplicableNotice(from: [bucket.note, bucket.message, bucket.status, bucket.description])
+                    : nil
+                if isShortWindow, fraction == nil, (bucket.disabled == true || planNotice != nil) {
+                    readings[targetID] = RingReading(
+                        id: targetID,
+                        remainingFraction: nil,
+                        statusNote: planNotice ?? "当前套餐无 5h 窗口",
+                        isNotApplicable: true
+                    )
+                    continue
+                }
+
                 let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) >= 0.995) ? "满额" : nil
                 let pctText = fraction.map { "\(Int(($0 * 100.0).rounded()))%" } ?? "--"
+                let noteText = [bucket.description, bucket.note, bucket.message]
+                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first { !$0.isEmpty }
 
                 readings[targetID] = RingReading(
                     id: targetID,
                     remainingFraction: fraction,
                     resetAt: resetDate,
                     subtitleOverride: subtitleOverride,
-                    statusNote: "\(targetID.displayTitle) 剩余 \(pctText)"
+                    statusNote: noteText ?? "\(targetID.displayTitle) 剩余 \(pctText)"
                 )
             }
         }
@@ -227,14 +254,31 @@ public enum AntigravityQuotaParser {
                     fraction = nil
                 }
 
+                let isShortWindow = (targetID == .claude5h || targetID == .gemini5h)
+                let planNotice = isShortWindow
+                    ? planNotApplicableNotice(from: [bucket.note, bucket.message, bucket.status, bucket.description])
+                    : nil
+                if isShortWindow, fraction == nil, (bucket.disabled == true || planNotice != nil) {
+                    readings[targetID] = RingReading(
+                        id: targetID,
+                        remainingFraction: nil,
+                        statusNote: planNotice ?? "当前套餐无 5h 窗口",
+                        isNotApplicable: true
+                    )
+                    continue
+                }
+
                 let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) >= 0.995) ? "满额" : nil
                 let pctText = fraction.map { "\(Int(($0 * 100.0).rounded()))%" } ?? "--"
+                let noteText = [bucket.description, bucket.note, bucket.message]
+                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first { !$0.isEmpty }
                 readings[targetID] = RingReading(
                     id: targetID,
                     remainingFraction: fraction,
                     resetAt: resetDate,
                     subtitleOverride: subtitleOverride,
-                    statusNote: "\(targetID.displayTitle) 剩余 \(pctText)"
+                    statusNote: noteText ?? "\(targetID.displayTitle) 剩余 \(pctText)"
                 )
             }
         }
@@ -386,6 +430,19 @@ public enum AntigravityQuotaParser {
         }
         return nil
     }
+
+    private static func planNotApplicableNotice(from candidates: [String?]) -> String? {
+        for raw in candidates {
+            guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+                continue
+            }
+            let lower = trimmed.lowercased()
+            if lower.contains("does not currently apply"), !lower.contains("weekly limit") {
+                return trimmed
+            }
+        }
+        return nil
+    }
 }
 
 public struct AntigravityQuotaProvider: Sendable {
@@ -497,7 +554,9 @@ public struct AntigravityQuotaProvider: Sendable {
         var authExpired = false
 
         for endpoint in [Self.prodSummaryURL, Self.dailySummaryURL] {
-            if merged.count == Self.expectedRings.count {
+            let hasClaude = merged[.claude5h] != nil || merged[.claude7d] != nil
+            let hasGemini = merged[.gemini5h] != nil || merged[.geminiWeekly] != nil
+            if hasClaude && hasGemini {
                 break
             }
             switch await postJSON(url: endpoint, token: accessToken) {
@@ -645,8 +704,26 @@ public struct AntigravityQuotaProvider: Sendable {
         note: String
     ) -> [RingID: RingReading] {
         var copy = readings
-        for id in Self.expectedRings where copy[id] == nil {
-            copy[id] = RingReading(id: id, remainingFraction: nil, subtitleOverride: subtitle, statusNote: note)
+        for category in [RingCategory.claude, .gemini] {
+            let shortID = category.shortWindowID
+            let longID = category.longWindowID
+            let hasShort = copy[shortID]?.remainingFraction != nil
+            let hasLong = copy[longID]?.remainingFraction != nil
+
+            if copy[shortID] == nil {
+                if hasLong {
+                    copy[shortID] = RingReading(id: shortID, remainingFraction: nil, statusNote: note, isNotApplicable: true)
+                } else {
+                    copy[shortID] = RingReading(id: shortID, remainingFraction: nil, subtitleOverride: subtitle, statusNote: note)
+                }
+            }
+            if copy[longID] == nil {
+                if hasShort {
+                    copy[longID] = RingReading(id: longID, remainingFraction: nil, statusNote: note, isNotApplicable: true)
+                } else {
+                    copy[longID] = RingReading(id: longID, remainingFraction: nil, subtitleOverride: subtitle, statusNote: note)
+                }
+            }
         }
         return copy
     }

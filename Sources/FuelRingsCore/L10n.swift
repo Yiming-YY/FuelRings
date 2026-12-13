@@ -159,6 +159,8 @@ public enum L10n {
         case reportBugButton
         case suggestFeatureButton
         case statusBarTooltip
+        case weeklyExhausted
+        case accountRestricted
     }
 
     private static func pick(_ zhHans: String, _ en: String, _ ja: String, for language: ResolvedLanguage) -> String {
@@ -363,6 +365,8 @@ public enum L10n {
             "FuelRings · AI Quota Widget",
             "FuelRings · AI クォータウィジェット"
         )
+        case .weeklyExhausted: pair = ("周限已尽", "Weekly 0%", "週次上限")
+        case .accountRestricted: pair = ("已受限", "Limited", "制限中")
         }
         return pick(pair.0, pair.1, pair.2, for: language)
     }
@@ -395,6 +399,8 @@ public enum L10n {
         case "网络异常": return pick("网络异常", "Net Error", "通信エラー", for: language)
         case "格式错误": return pick("格式错误", "Bad Format", "形式エラー", for: language)
         case "同步失败": return pick("同步失败", "Sync Error", "同期失敗", for: language)
+        case "周限已尽": return string(.weeklyExhausted, language: language)
+        case "已受限": return string(.accountRestricted, language: language)
         default: return raw
         }
     }
