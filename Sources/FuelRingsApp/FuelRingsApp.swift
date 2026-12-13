@@ -7,7 +7,7 @@ import SwiftUI
 import WidgetKit
 
 @MainActor
-final class HostSyncController: NSObject, NSPopoverDelegate {
+final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private let statusItem: NSStatusItem
     private let popover = NSPopover()
     private let settingsStore = SettingsStore()
@@ -20,7 +20,10 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
     private var refreshTimer: Timer?
     private var activityWatcher: ActivityWatcher?
     private var paletteReloadDebounce: DispatchWorkItem?
-    private var hostingController: NSHostingController<AnyView>?
+    private static let standaloneWindowOriginKey = "FuelRings.standaloneWindowOrigin.v1"
+    private static let standaloneTitlebarHeight: CGFloat = 28
+    private var standaloneWindow: StandaloneControlWindow?
+    private var isProgrammaticWindowMove = false
 
     override init() {
         var loadedSettings = settingsStore.load()
@@ -72,14 +75,12 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
-        if statusItem.button != nil {
-            updateStatusItemAppearance()
-        }
-
+        statusItem.isVisible = model.settings.showMenuBarIcon
+        updateStatusItemAppearance()
         configurePopover()
     }
 
-    private func configurePopover() {
+    private func makePanelHostingController(topInset: CGFloat = 0) -> NSHostingController<AnyView> {
         let actions = PopoverActions(
             onRefresh: { [weak self] in
                 Task { @MainActor in
@@ -104,6 +105,9 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
             },
             onIntervalChange: { [weak self] seconds in
                 self?.updateRefreshInterval(seconds)
+            },
+            onToggleShowMenuBarIcon: { [weak self] in
+                self?.toggleShowMenuBarIcon()
             },
             onMenuBarModeChange: { [weak self] mode in
                 self?.updateMenuBarMode(mode)
@@ -154,12 +158,17 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
 
         let rootView = PopoverFrostedContainer {
             QuotaMenuPopoverView(model: self.model, actions: actions)
+                .padding(.top, topInset)
         }
-        let host = NSHostingController(rootView: AnyView(rootView))
+        let host = NSHostingController(rootView: AnyView(
+            rootView.ignoresSafeArea(.container, edges: topInset > 0 ? .top : [])
+        ))
         host.sizingOptions = []
-        self.hostingController = host
+        return host
+    }
 
-        popover.contentViewController = host
+    private func configurePopover() {
+        popover.contentViewController = makePanelHostingController()
         popover.contentSize = NSSize(
             width: QuotaMenuPopoverView.preferredSize.width,
             height: QuotaMenuPopoverView.preferredSize.height
@@ -247,14 +256,108 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
     }
 
     @objc private func togglePopover(_ sender: Any?) {
-        guard let button = statusItem.button else { return }
+        guard statusItem.isVisible,
+              let button = statusItem.button,
+              isStatusButtonVisible(button) else {
+            openStandaloneWindow(triggerRefresh: false)
+            return
+        }
+
         if popover.isShown {
             popover.performClose(sender)
         } else {
-            refreshLaunchAtLoginState()
-            model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
+            standaloneWindow?.orderOut(nil)
+            refreshPanelState()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
+    }
+
+    private func isStatusButtonVisible(_ button: NSStatusBarButton) -> Bool {
+        guard let window = button.window, window.isVisible,
+              !button.isHiddenOrHasHiddenAncestor, !button.visibleRect.isEmpty else { return false }
+        let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+        guard !frame.isEmpty else { return false }
+
+        let center = NSPoint(x: frame.midX, y: frame.midY)
+        return NSScreen.screens.contains { screen in
+            guard screen.frame.contains(center) else { return false }
+            if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea,
+               center.y >= screen.frame.maxY - screen.safeAreaInsets.top {
+                return left.contains(center) || right.contains(center)
+            }
+            return true
+        }
+    }
+
+    func openStandaloneWindow(triggerRefresh: Bool) {
+        if popover.isShown {
+            popover.close()
+        }
+        refreshPanelState()
+
+        let window: StandaloneControlWindow
+        if let standaloneWindow {
+            window = standaloneWindow
+        } else {
+            var size = QuotaMenuPopoverView.preferredSize
+            size.height += Self.standaloneTitlebarHeight
+            window = StandaloneControlWindow(contentRect: NSRect(origin: .zero, size: size))
+            window.contentViewController = makePanelHostingController(topInset: Self.standaloneTitlebarHeight)
+            window.setContentSize(size)
+            window.delegate = self
+            standaloneWindow = window
+        }
+        if !window.isVisible || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(window.frame) }) {
+            positionStandaloneWindow(window)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+
+        if triggerRefresh {
+            Task { @MainActor in
+                await refreshNow(forceWidgetReload: true)
+            }
+        }
+    }
+
+    private func positionStandaloneWindow(_ window: NSWindow) {
+        isProgrammaticWindowMove = true
+        defer { isProgrammaticWindowMove = false }
+
+        let screens = NSScreen.screens
+        if let savedOrigin = UserDefaults.standard.string(forKey: Self.standaloneWindowOriginKey) {
+            let origin = NSPointFromString(savedOrigin)
+            let frame = NSRect(origin: origin, size: window.frame.size)
+            if let targetScreen = screens.first(where: { $0.visibleFrame.intersects(frame) }) {
+                let visible = targetScreen.visibleFrame
+                let clampedX = min(max(origin.x, visible.minX), max(visible.minX, visible.maxX - frame.width))
+                let clampedY = min(max(origin.y, visible.minY), max(visible.minY, visible.maxY - frame.height))
+                window.setFrameOrigin(NSPoint(x: clampedX, y: clampedY))
+                return
+            }
+        }
+
+        let mouseLocation = NSEvent.mouseLocation
+        guard let screen = screens.first(where: { $0.frame.contains(mouseLocation) })
+                ?? NSScreen.main ?? screens.first else { return }
+        let visible = screen.visibleFrame
+        let centeredX = visible.midX - window.frame.width / 2
+        let centeredY = visible.midY - window.frame.height / 2 + 24
+        let clampedX = min(max(centeredX, visible.minX), max(visible.minX, visible.maxX - window.frame.width))
+        let clampedY = min(max(centeredY, visible.minY), max(visible.minY, visible.maxY - window.frame.height))
+        window.setFrameOrigin(NSPoint(x: clampedX, y: clampedY))
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard !isProgrammaticWindowMove,
+              let window = notification.object as? StandaloneControlWindow,
+              window.isVisible else { return }
+        UserDefaults.standard.set(NSStringFromPoint(window.frame.origin), forKey: Self.standaloneWindowOriginKey)
+    }
+
+    private func refreshPanelState() {
+        refreshLaunchAtLoginState()
+        model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
     }
 
     func refreshNow(forceWidgetReload: Bool = false) async {
@@ -375,6 +478,21 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
             Task { @MainActor in
                 await refreshNow(forceWidgetReload: true)
             }
+        }
+    }
+
+    private func toggleShowMenuBarIcon() {
+        model.settings.showMenuBarIcon.toggle()
+        settingsStore.save(model.settings)
+
+        let shouldOpenWindow = !model.settings.showMenuBarIcon && popover.isShown
+        if shouldOpenWindow {
+            popover.close()
+        }
+        statusItem.isVisible = model.settings.showMenuBarIcon
+        updateStatusItemAppearance()
+        if shouldOpenWindow {
+            openStandaloneWindow(triggerRefresh: false)
         }
     }
 
@@ -516,6 +634,54 @@ final class HostSyncController: NSObject, NSPopoverDelegate {
     }
 }
 
+private final class StandaloneControlWindow: NSWindow {
+    init(contentRect: NSRect) {
+        super.init(
+            contentRect: contentRect,
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        title = "FuelRings"
+        titlebarAppearsTransparent = true
+        titleVisibility = .hidden
+        isMovableByWindowBackground = true
+        isOpaque = false
+        backgroundColor = .clear
+        appearance = NSAppearance(named: .darkAqua)
+        isReleasedWhenClosed = false
+    }
+
+    override func close() {
+        orderOut(nil)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        orderOut(sender)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 {
+            orderOut(nil)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if modifiers == .command && event.charactersIgnoringModifiers?.lowercased() == "w" {
+            orderOut(nil)
+            return true
+        }
+        if event.keyCode == 53 && modifiers.isEmpty {
+            orderOut(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 private struct PopoverFrostedContainer<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
@@ -546,17 +712,37 @@ private struct PopoverVisualEffectBackground: NSViewRepresentable {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var syncController: HostSyncController?
+    private var pendingOpenURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let controller = HostSyncController()
         self.syncController = controller
         controller.start()
+        if !pendingOpenURLs.isEmpty {
+            let urls = pendingOpenURLs
+            pendingOpenURLs.removeAll()
+            application(NSApp, open: urls)
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        syncController?.openStandaloneWindow(triggerRefresh: false)
+        return true
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard urls.contains(where: { $0.scheme?.lowercased() == "fuelrings" }) else { return }
-        Task { @MainActor in
-            await syncController?.refreshNow(forceWidgetReload: true)
+        let fuelRingsURLs = urls.filter { $0.scheme?.lowercased() == "fuelrings" }
+        guard !fuelRingsURLs.isEmpty else { return }
+        guard let syncController else {
+            pendingOpenURLs.append(contentsOf: fuelRingsURLs)
+            return
+        }
+        if fuelRingsURLs.contains(where: { $0.host?.lowercased() != "refresh" }) {
+            syncController.openStandaloneWindow(triggerRefresh: true)
+        } else {
+            Task { @MainActor in
+                await syncController.refreshNow(forceWidgetReload: true)
+            }
         }
     }
 }

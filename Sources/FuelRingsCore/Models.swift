@@ -584,6 +584,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
     public var lowQuotaThresholdPercent: Int
     public var fullRecoveryAlertEnabled: Bool
     public var hasDismissedDesktopGuide: Bool
+    public var showMenuBarIcon: Bool
     public var menuBarMode: MenuBarDisplayMode
     public var language: AppLanguage
     public var claudeDataSource: ClaudeDataSource
@@ -605,6 +606,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         case lowQuotaThresholdPercent
         case fullRecoveryAlertEnabled
         case hasDismissedDesktopGuide
+        case showMenuBarIcon
         case menuBarMode
         case language
         case claudeDataSource
@@ -627,6 +629,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         lowQuotaThresholdPercent: Int = 20,
         fullRecoveryAlertEnabled: Bool = false,
         hasDismissedDesktopGuide: Bool = false,
+        showMenuBarIcon: Bool = true,
         menuBarMode: MenuBarDisplayMode = .iconOnly,
         language: AppLanguage = .system,
         claudeDataSource: ClaudeDataSource = .auto,
@@ -648,6 +651,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.lowQuotaThresholdPercent = lowQuotaThresholdPercent
         self.fullRecoveryAlertEnabled = fullRecoveryAlertEnabled
         self.hasDismissedDesktopGuide = hasDismissedDesktopGuide
+        self.showMenuBarIcon = showMenuBarIcon
         self.menuBarMode = menuBarMode
         self.language = language
         self.claudeDataSource = claudeDataSource
@@ -674,6 +678,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.lowQuotaThresholdPercent = try container.decodeIfPresent(Int.self, forKey: .lowQuotaThresholdPercent) ?? 20
         self.fullRecoveryAlertEnabled = try container.decodeIfPresent(Bool.self, forKey: .fullRecoveryAlertEnabled) ?? false
         self.hasDismissedDesktopGuide = try container.decodeIfPresent(Bool.self, forKey: .hasDismissedDesktopGuide) ?? false
+        self.showMenuBarIcon = (try? container.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon)) ?? true
         self.menuBarMode = (try? container.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarMode)) ?? .iconOnly
         self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
         self.claudeDataSource = try container.decodeIfPresent(ClaudeDataSource.self, forKey: .claudeDataSource) ?? .auto

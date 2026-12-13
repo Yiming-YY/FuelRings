@@ -182,7 +182,7 @@ struct FuelRingsGridWidgetEntryView: View {
         ) {
             InteractiveSyncHeaderButton(snapshot: entry.snapshot, compact: true, isAccentedMode: accented)
         }
-        .widgetURL(URL(string: "fuelrings://refresh"))
+        .widgetURL(URL(string: "fuelrings://open"))
     }
 }
 
@@ -206,7 +206,7 @@ struct FuelRingsSmallWidgetEntryView: View {
                 isAccentedMode: accented
             )
         }
-        .widgetURL(URL(string: "fuelrings://refresh"))
+        .widgetURL(URL(string: "fuelrings://open"))
     }
 }
 

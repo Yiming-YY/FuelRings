@@ -3,6 +3,35 @@ import Foundation
 import XCTest
 
 final class FuelRingsCoreTests: XCTestCase {
+    func testShowMenuBarIconDefaultsToTrue() {
+        XCTAssertTrue(WidgetSettings().showMenuBarIcon)
+    }
+
+    func testShowMenuBarIconPersistsThroughJSON() throws {
+        let settings = WidgetSettings(showMenuBarIcon: false)
+        let data = try JSONEncoder().encode(settings)
+
+        XCTAssertFalse(try JSONDecoder().decode(WidgetSettings.self, from: data).showMenuBarIcon)
+    }
+
+    func testLegacySettingsShowMenuBarIconByDefault() throws {
+        let data = Data(#"{"menuBarMode":"iconOnly"}"#.utf8)
+
+        XCTAssertTrue(try JSONDecoder().decode(WidgetSettings.self, from: data).showMenuBarIcon)
+    }
+
+    func testShowMenuBarIconLocalization() {
+        let expected: [(ResolvedLanguage, String, String)] = [
+            (.zhHans, "在菜单栏显示图标", "关闭后可通过点击桌面小组件或 Spotlight 搜索打开面板"),
+            (.en, "Show Menu Bar Icon", "When off, click a desktop widget or use Spotlight to open"),
+            (.ja, "メニューバーにアイコンを表示", "オフ時もデスクトップウィジェットや Spotlight から開けます")
+        ]
+        for (language, title, description) in expected {
+            XCTAssertEqual(L10n.string(.showMenuBarIcon, language: language), title)
+            XCTAssertEqual(L10n.string(.showMenuBarIconDesc, language: language), description)
+        }
+    }
+
     func testCountdownFormatting() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
 

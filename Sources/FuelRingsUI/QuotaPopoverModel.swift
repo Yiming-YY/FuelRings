@@ -106,6 +106,7 @@ public struct PopoverActions: Sendable {
     public var onRingStyleChange: @MainActor (RingDisplayStyle) -> Void
     public var onToggleCategory: @MainActor (RingCategory) -> Void
     public var onIntervalChange: @MainActor (Int) -> Void
+    public var onToggleShowMenuBarIcon: @MainActor () -> Void
     public var onMenuBarModeChange: @MainActor (MenuBarDisplayMode) -> Void
     public var onLanguageChange: @MainActor (AppLanguage) -> Void
     public var onClaudeDataSourceChange: @MainActor (ClaudeDataSource) -> Void
@@ -129,6 +130,7 @@ public struct PopoverActions: Sendable {
         onRingStyleChange: @escaping @MainActor (RingDisplayStyle) -> Void = { _ in },
         onToggleCategory: @escaping @MainActor (RingCategory) -> Void = { _ in },
         onIntervalChange: @escaping @MainActor (Int) -> Void = { _ in },
+        onToggleShowMenuBarIcon: @escaping @MainActor () -> Void = {},
         onMenuBarModeChange: @escaping @MainActor (MenuBarDisplayMode) -> Void = { _ in },
         onLanguageChange: @escaping @MainActor (AppLanguage) -> Void = { _ in },
         onClaudeDataSourceChange: @escaping @MainActor (ClaudeDataSource) -> Void = { _ in },
@@ -151,6 +153,7 @@ public struct PopoverActions: Sendable {
         self.onRingStyleChange = onRingStyleChange
         self.onToggleCategory = onToggleCategory
         self.onIntervalChange = onIntervalChange
+        self.onToggleShowMenuBarIcon = onToggleShowMenuBarIcon
         self.onMenuBarModeChange = onMenuBarModeChange
         self.onLanguageChange = onLanguageChange
         self.onClaudeDataSourceChange = onClaudeDataSourceChange

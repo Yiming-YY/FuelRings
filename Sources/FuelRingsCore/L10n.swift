@@ -99,6 +99,8 @@ public enum L10n {
         case min1
         case min3
         case min5
+        case showMenuBarIcon
+        case showMenuBarIconDesc
         case menuBarDisplay
         case menuBarIconOnly
         case menuBarLowDot
@@ -241,6 +243,8 @@ public enum L10n {
         case .min1: pair = ("1分", "1m", "1分")
         case .min3: pair = ("3分", "3m", "3分")
         case .min5: pair = ("5分", "5m", "5分")
+        case .showMenuBarIcon: pair = ("在菜单栏显示图标", "Show Menu Bar Icon", "メニューバーにアイコンを表示")
+        case .showMenuBarIconDesc: pair = ("关闭后可通过点击桌面小组件或 Spotlight 搜索打开面板", "When off, click a desktop widget or use Spotlight to open", "オフ時もデスクトップウィジェットや Spotlight から開けます")
         case .menuBarDisplay: pair = ("菜单栏显示", "Menu Bar Indicator", "メニューバー表示")
         case .menuBarIconOnly: pair = ("仅图标", "Icon", "アイコン")
         case .menuBarLowDot: pair = ("低额橙点", "Alert Dot", "警告ドット")

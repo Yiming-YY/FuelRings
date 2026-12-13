@@ -91,6 +91,21 @@ extension QuotaMenuPopoverView {
 
             Divider().overlay(Color.white.opacity(0.08))
 
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.string(.showMenuBarIcon, language: language))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                    Text(L10n.string(.showMenuBarIconDesc, language: language))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.white.opacity(0.70))
+                }
+                Spacer()
+                PureCapsuleSwitch(isOn: model.settings.showMenuBarIcon, isEnabled: true) {
+                    actions.onToggleShowMenuBarIcon()
+                }
+            }
+
             VStack(alignment: .leading, spacing: 7) {
                 Text(L10n.string(.menuBarDisplay, language: language))
                     .font(.system(size: 12.5, weight: .medium))
@@ -100,12 +115,14 @@ extension QuotaMenuPopoverView {
                     ForEach(MenuBarDisplayMode.allCases, id: \.self) { mode in
                         settingsPillButton(
                             mode.localizedName(language),
-                            selected: model.settings.menuBarMode == mode
+                            selected: model.settings.menuBarMode == mode,
+                            enabled: model.settings.showMenuBarIcon
                         ) {
                             actions.onMenuBarModeChange(mode)
                         }
                     }
                 }
+                .opacity(model.settings.showMenuBarIcon ? 1 : 0.45)
             }
 
             Divider().overlay(Color.white.opacity(0.08))
