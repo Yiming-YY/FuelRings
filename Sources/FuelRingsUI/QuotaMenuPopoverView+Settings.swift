@@ -128,6 +128,25 @@ extension QuotaMenuPopoverView {
             Divider().overlay(Color.white.opacity(0.08))
 
             VStack(alignment: .leading, spacing: 7) {
+                Text(L10n.string(.resetTimeDisplayLabel, language: language))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.92))
+
+                HStack(spacing: 6) {
+                    ForEach(ResetTimeDisplayMode.allCases) { mode in
+                        settingsPillButton(
+                            mode.localizedName(language),
+                            selected: model.settings.resetTimeDisplayMode == mode
+                        ) {
+                            actions.onResetTimeDisplayModeChange(mode)
+                        }
+                    }
+                }
+            }
+
+            Divider().overlay(Color.white.opacity(0.08))
+
+            VStack(alignment: .leading, spacing: 7) {
                 Text(L10n.string(.languageLabel, language: language))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.92))

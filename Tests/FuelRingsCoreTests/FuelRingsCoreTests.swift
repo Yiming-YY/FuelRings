@@ -1252,4 +1252,459 @@ final class FuelRingsCoreTests: XCTestCase {
         XCTAssertEqual(snap3.reading(for: .codex7d).remainingPercentageInt, 90)
         XCTAssertTrue(snap3.reading(for: .codex7d).isCached)
     }
+
+    func testResetTimeDisplayModeSettingsAndSnapshotPersistence() throws {
+        XCTAssertEqual(WidgetSettings().resetTimeDisplayMode, .countdown)
+
+        let customSettings = WidgetSettings(resetTimeDisplayMode: .weekday)
+        let encodedSettings = try JSONEncoder().encode(customSettings)
+        XCTAssertEqual(
+            try JSONDecoder().decode(WidgetSettings.self, from: encodedSettings).resetTimeDisplayMode,
+            .weekday
+        )
+
+        let legacySettingsData = Data(#"{"menuBarMode":"iconOnly"}"#.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(WidgetSettings.self, from: legacySettingsData).resetTimeDisplayMode,
+            .countdown
+        )
+
+        let unknownSettingsData = Data(#"{"resetTimeDisplayMode":"futureMode"}"#.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(WidgetSettings.self, from: unknownSettingsData).resetTimeDisplayMode,
+            .countdown
+        )
+
+        let baseSnapshot = QuotaSnapshot(
+            readings: [:],
+            diagnostics: [],
+            fetchedAt: Date(timeIntervalSince1970: 1_797_000_000)
+        )
+        XCTAssertEqual(baseSnapshot.resetTimeDisplayMode, .countdown)
+
+        let weekdaySnapshot = baseSnapshot.applyingDisplaySettings(customSettings)
+        XCTAssertEqual(weekdaySnapshot.resetTimeDisplayMode, .weekday)
+        XCTAssertTrue(weekdaySnapshot.hasMeaningfulChange(comparedTo: baseSnapshot))
+
+        let encodedSnapshot = try JSONEncoder().encode(weekdaySnapshot)
+        XCTAssertEqual(
+            try JSONDecoder().decode(QuotaSnapshot.self, from: encodedSnapshot).resetTimeDisplayMode,
+            .weekday
+        )
+
+        let unknownSnapshotData = Data("""
+        {
+          "readings": [],
+          "diagnostics": [],
+          "fetchedAt": 0,
+          "resetTimeDisplayMode": "unexpectedValue"
+        }
+        """.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(QuotaSnapshot.self, from: unknownSnapshotData).resetTimeDisplayMode,
+            .countdown
+        )
+    }
+
+    func testResetTimeDisplayModeLocalization() {
+        let keys: [(L10n.Key, String, String, String)] = [
+            (.resetTimeDisplayLabel, "重置时间显示", "Reset Time Format", "リセット時刻表示"),
+            (.resetTimeCountdown, "倒计时", "Countdown", "カウントダウン"),
+            (.resetTimeWeekday, "星期", "Weekday", "曜日"),
+            (.resetTimeDate, "日期", "Date", "日付")
+        ]
+        for (key, zh, en, ja) in keys {
+            XCTAssertEqual(L10n.string(key, language: .zhHans), zh)
+            XCTAssertEqual(L10n.string(key, language: .en), en)
+            XCTAssertEqual(L10n.string(key, language: .ja), ja)
+        }
+    }
+
+    func testFormatWidgetResetTimeModesAndBoundaryFallbacks() {
+        var utcCal = Calendar(identifier: .gregorian)
+        let utc = TimeZone(secondsFromGMT: 0)!
+        utcCal.timeZone = utc
+
+        // 2026-12-13 05:00:00 UTC (Sunday)
+        let now = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 5, minute: 0))!
+        let sameDay = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 9, minute: 36))!
+        let tomorrow = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8, minute: 5))!
+        let wednesday = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9, minute: 19))!
+
+        // Countdown mode (compact vs full)
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: sameDay,
+                now: now,
+                mode: .countdown,
+                compactCountdown: true,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "4时36分"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: sameDay,
+                now: now,
+                mode: .countdown,
+                compactCountdown: false,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "4时36分后"
+        )
+
+        // Same-day weekday & date modes omit prefix
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: sameDay,
+                now: now,
+                mode: .weekday,
+                compactCountdown: true,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "09:36"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: sameDay,
+                now: now,
+                mode: .date,
+                compactCountdown: true,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .en
+            ),
+            "09:36"
+        )
+
+        // Cross-day tomorrow uses selected format directly across zh / en / ja
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: tomorrow,
+                now: now,
+                mode: .weekday,
+                compactCountdown: true,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "周一 08:05"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: tomorrow,
+                now: now,
+                mode: .weekday,
+                compactCountdown: true,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .en
+            ),
+            "Mon 08:05"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: tomorrow,
+                now: now,
+                mode: .weekday,
+                compactCountdown: true,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .ja
+            ),
+            "月 08:05"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: tomorrow,
+                now: now,
+                mode: .date,
+                compactCountdown: true,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .en
+            ),
+            "12/14 08:05"
+        )
+
+        // Multi-day Wednesday
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: wednesday,
+                now: now,
+                mode: .weekday,
+                compactCountdown: false,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .ja
+            ),
+            "水 09:19"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatWidgetResetTime(
+                resetAt: wednesday,
+                now: now,
+                mode: .date,
+                compactCountdown: false,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "12/16 09:19"
+        )
+
+        // Past/equal resetAt falls back to localized soon text in all modes
+        for mode in ResetTimeDisplayMode.allCases {
+            XCTAssertEqual(
+                CountdownFormatter.formatWidgetResetTime(
+                    resetAt: now,
+                    now: now,
+                    mode: mode,
+                    compactCountdown: true,
+                    calendar: utcCal,
+                    timeZone: utc,
+                    language: .zhHans
+                ),
+                "即将重置"
+            )
+            XCTAssertEqual(
+                CountdownFormatter.formatWidgetResetTime(
+                    resetAt: now.addingTimeInterval(-30),
+                    now: now,
+                    mode: mode,
+                    compactCountdown: true,
+                    calendar: utcCal,
+                    timeZone: utc,
+                    language: .en
+                ),
+                "Soon"
+            )
+            XCTAssertEqual(
+                CountdownFormatter.formatWidgetResetTime(
+                    resetAt: now.addingTimeInterval(-30),
+                    now: now,
+                    mode: mode,
+                    compactCountdown: true,
+                    calendar: utcCal,
+                    timeZone: utc,
+                    language: .ja
+                ),
+                "まもなく"
+            )
+        }
+    }
+
+    func testFormatPopoverResetLine() {
+        var utcCal = Calendar(identifier: .gregorian)
+        let utc = TimeZone(secondsFromGMT: 0)!
+        utcCal.timeZone = utc
+
+        let now = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 5, minute: 0))!
+        let sameDay = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 9, minute: 36))!
+        let wednesday = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9, minute: 44))!
+
+        XCTAssertEqual(
+            CountdownFormatter.formatPopoverResetLine(
+                resetAt: wednesday,
+                now: now,
+                mode: .weekday,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "周三 09:44 恢复"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatPopoverResetLine(
+                resetAt: wednesday,
+                now: now,
+                mode: .weekday,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .en
+            ),
+            "Reset Wed 09:44"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatPopoverResetLine(
+                resetAt: wednesday,
+                now: now,
+                mode: .weekday,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .ja
+            ),
+            "水 09:44 回復"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatPopoverResetLine(
+                resetAt: sameDay,
+                now: now,
+                mode: .weekday,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "今日 09:36 恢复"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatPopoverResetLine(
+                resetAt: wednesday,
+                now: now,
+                mode: .countdown,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "12/16 09:44 恢复"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatPopoverResetLine(
+                resetAt: wednesday,
+                now: now,
+                mode: .date,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .en
+            ),
+            "Reset 12/16 09:44"
+        )
+        XCTAssertEqual(
+            CountdownFormatter.formatPopoverResetLine(
+                resetAt: now,
+                now: now,
+                mode: .weekday,
+                calendar: utcCal,
+                timeZone: utc,
+                language: .zhHans
+            ),
+            "即将重置"
+        )
+    }
+
+    func testWidgetTimelineScheduleEntryCountsAndUpdatedWindow() {
+        var utcCal = Calendar(identifier: .gregorian)
+        let utc = TimeZone(secondsFromGMT: 0)!
+        utcCal.timeZone = utc
+
+        let baseNow = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 14, minute: 20))!
+        let shortReset = baseNow.addingTimeInterval(3 * 3600)
+        let longReset = baseNow.addingTimeInterval(3 * 86_400)
+
+        let sub24hCountdownSnapshot = QuotaSnapshot(
+            readings: [
+                .claude5h: RingReading(id: .claude5h, remainingFraction: 0.72, resetAt: shortReset),
+                .claude7d: RingReading(id: .claude7d, remainingFraction: 0.55, resetAt: longReset)
+            ],
+            diagnostics: [],
+            fetchedAt: baseNow,
+            visibleCategories: [.claude],
+            resetTimeDisplayMode: .countdown
+        )
+        let dateSnapshot = QuotaSnapshot(
+            readings: sub24hCountdownSnapshot.readings,
+            diagnostics: [],
+            fetchedAt: baseNow,
+            visibleCategories: [.claude],
+            resetTimeDisplayMode: .date
+        )
+
+        // 1. Syncing state emits exactly 2 entries regardless of display mode.
+        let triggerAt = baseNow.addingTimeInterval(-0.2)
+        let syncingSchedule = WidgetTimelineSchedule.build(
+            snapshot: sub24hCountdownSnapshot,
+            categories: [.claude],
+            triggerDate: triggerAt,
+            manualSyncCompletedAt: nil,
+            now: baseNow,
+            calendar: utcCal
+        )
+        XCTAssertEqual(syncingSchedule.entries.count, 2)
+        XCTAssertEqual(syncingSchedule.entries[0], WidgetTimelineEntrySpec(date: baseNow, syncState: .syncing))
+        XCTAssertEqual(
+            syncingSchedule.entries[1],
+            WidgetTimelineEntrySpec(date: triggerAt.addingTimeInterval(20), syncState: .idle)
+        )
+        XCTAssertEqual(syncingSchedule.refreshAfter, triggerAt.addingTimeInterval(20))
+
+        // 2. Updated state tolerates 2.8s delay (Small widget running after Medium) and renders for a full 3s.
+        let completedAt = baseNow.addingTimeInterval(-2.8)
+        let updatedDateSchedule = WidgetTimelineSchedule.build(
+            snapshot: dateSnapshot,
+            categories: [.claude],
+            triggerDate: nil,
+            manualSyncCompletedAt: completedAt,
+            now: baseNow,
+            calendar: utcCal
+        )
+        XCTAssertEqual(updatedDateSchedule.entries.count, 2)
+        XCTAssertEqual(updatedDateSchedule.entries[0], WidgetTimelineEntrySpec(date: baseNow, syncState: .updated))
+        XCTAssertEqual(
+            updatedDateSchedule.entries[1],
+            WidgetTimelineEntrySpec(date: baseNow.addingTimeInterval(3.0), syncState: .idle)
+        )
+        XCTAssertEqual(updatedDateSchedule.refreshAfter, baseNow.addingTimeInterval(15 * 60))
+
+        let updatedCountdownSchedule = WidgetTimelineSchedule.build(
+            snapshot: sub24hCountdownSnapshot,
+            categories: [.claude],
+            triggerDate: nil,
+            manualSyncCompletedAt: completedAt,
+            now: baseNow,
+            calendar: utcCal
+        )
+        XCTAssertEqual(updatedCountdownSchedule.entries.count, 6)
+        XCTAssertEqual(updatedCountdownSchedule.entries[0], WidgetTimelineEntrySpec(date: baseNow, syncState: .updated))
+        XCTAssertEqual(
+            updatedCountdownSchedule.entries[1],
+            WidgetTimelineEntrySpec(date: baseNow.addingTimeInterval(3.0), syncState: .idle)
+        )
+        XCTAssertEqual(
+            updatedCountdownSchedule.entries.dropFirst(2).map(\.date),
+            [60, 120, 180, 300].map { baseNow.addingTimeInterval(TimeInterval($0)) }
+        )
+        XCTAssertEqual(updatedCountdownSchedule.refreshAfter, baseNow.addingTimeInterval(5 * 60))
+
+        // 3. Past the 5s eligibility window, it falls back to idle.
+        let expiredSchedule = WidgetTimelineSchedule.build(
+            snapshot: dateSnapshot,
+            categories: [.claude],
+            triggerDate: nil,
+            manualSyncCompletedAt: baseNow.addingTimeInterval(-5.1),
+            now: baseNow,
+            calendar: utcCal
+        )
+        XCTAssertEqual(expiredSchedule.entries.count, 1)
+        XCTAssertEqual(expiredSchedule.entries[0], WidgetTimelineEntrySpec(date: baseNow, syncState: .idle))
+
+        // 4. Idle entry counts: .date mode uses 1 entry (no midnight/reset in 15m); sub-24h .countdown uses 16 entries.
+        let idleDateSchedule = WidgetTimelineSchedule.build(
+            snapshot: dateSnapshot,
+            categories: [.claude],
+            triggerDate: nil,
+            manualSyncCompletedAt: nil,
+            now: baseNow,
+            calendar: utcCal
+        )
+        XCTAssertEqual(idleDateSchedule.entries.count, 1)
+        XCTAssertEqual(idleDateSchedule.refreshAfter, baseNow.addingTimeInterval(15 * 60))
+
+        let idleCountdownSchedule = WidgetTimelineSchedule.build(
+            snapshot: sub24hCountdownSnapshot,
+            categories: [.claude],
+            triggerDate: nil,
+            manualSyncCompletedAt: nil,
+            now: baseNow,
+            calendar: utcCal
+        )
+        XCTAssertEqual(idleCountdownSchedule.entries.count, 16)
+        XCTAssertEqual(idleCountdownSchedule.entries.last?.date, baseNow.addingTimeInterval(15 * 60))
+        XCTAssertEqual(idleCountdownSchedule.refreshAfter, baseNow.addingTimeInterval(15 * 60))
+    }
 }

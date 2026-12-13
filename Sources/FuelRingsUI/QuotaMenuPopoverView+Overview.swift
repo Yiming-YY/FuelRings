@@ -515,13 +515,12 @@ extension QuotaMenuPopoverView {
         }()
         let exactText: String = {
             if let resetAt = reading.resetAt {
-                let exact = CountdownFormatter.formatExactResetTime(resetAt: resetAt, now: now, language: language)
-                switch language {
-                case .zhHans, .ja:
-                    return "\(exact) \(L10n.string(.resetSuffix, language: language))"
-                case .en:
-                    return "\(L10n.string(.resetSuffix, language: language)) \(exact)"
-                }
+                return CountdownFormatter.formatPopoverResetLine(
+                    resetAt: resetAt,
+                    now: now,
+                    mode: model.settings.resetTimeDisplayMode,
+                    language: language
+                )
             }
             return " "
         }()
@@ -661,13 +660,12 @@ extension QuotaMenuPopoverView {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }
             if let resetAt = reading.resetAt {
-                let exact = CountdownFormatter.formatExactResetTime(resetAt: resetAt, now: now, language: language)
-                switch language {
-                case .zhHans, .ja:
-                    return "\(exact) \(L10n.string(.resetSuffix, language: language))"
-                case .en:
-                    return "\(L10n.string(.resetSuffix, language: language)) \(exact)"
-                }
+                return CountdownFormatter.formatPopoverResetLine(
+                    resetAt: resetAt,
+                    now: now,
+                    mode: model.settings.resetTimeDisplayMode,
+                    language: language
+                )
             }
             if reading.remainingPercentageInt == 100 {
                 return L10n.string(.fullQuota, language: language)

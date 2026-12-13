@@ -29,7 +29,8 @@ extension QuotaMenuPopoverView {
             ringStyle: model.settings.ringStyle,
             visibleCategories: activeEnabledCategories,
             codexExtras: model.snapshot.codexExtras,
-            language: model.settings.language
+            language: model.settings.language,
+            resetTimeDisplayMode: model.settings.resetTimeDisplayMode
         )
     }
 

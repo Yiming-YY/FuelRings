@@ -243,7 +243,8 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                                 language: language,
                                 itemCount: categories.count,
                                 shortBlockReason: snapshot.windowBlockReason(for: category.shortWindowID),
-                                longBlockReason: snapshot.windowBlockReason(for: category.longWindowID)
+                                longBlockReason: snapshot.windowBlockReason(for: category.longWindowID),
+                                resetTimeDisplayMode: snapshot.resetTimeDisplayMode
                             )
                         }
                     }
@@ -282,7 +283,8 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                                 surface: surface,
                                 isAccentedMode: isAccentedMode,
                                 language: language,
-                                blockReason: snapshot.windowBlockReason(for: id)
+                                blockReason: snapshot.windowBlockReason(for: id),
+                                resetTimeDisplayMode: snapshot.resetTimeDisplayMode
                             )
                         }
                     }
@@ -309,7 +311,8 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                                         surface: surface,
                                         isAccentedMode: isAccentedMode,
                                         language: language,
-                                        blockReason: snapshot.windowBlockReason(for: id)
+                                        blockReason: snapshot.windowBlockReason(for: id),
+                                        resetTimeDisplayMode: snapshot.resetTimeDisplayMode
                                     )
                                 }
                                 Spacer(minLength: 0)
@@ -465,7 +468,13 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }
             if let resetAt = reading.resetAt {
-                return CountdownFormatter.formatExactResetTime(resetAt: resetAt, now: now, language: language)
+                return CountdownFormatter.formatWidgetResetTime(
+                    resetAt: resetAt,
+                    now: now,
+                    mode: snapshot.resetTimeDisplayMode,
+                    compactCountdown: false,
+                    language: language
+                )
             }
             if reading.remainingPercentageInt == 100 {
                 return L10n.string(.fullQuota, language: language)

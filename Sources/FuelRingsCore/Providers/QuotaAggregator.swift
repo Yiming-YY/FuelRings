@@ -135,7 +135,8 @@ public actor QuotaAggregator {
             ringStyle: settings.ringStyle,
             visibleCategories: effectiveCategories,
             codexExtras: resolvedExtras,
-            language: settings.language
+            language: settings.language,
+            resetTimeDisplayMode: settings.resetTimeDisplayMode
         )
     }
 

@@ -165,6 +165,10 @@ public enum L10n {
         case statusBarTooltip
         case weeklyExhausted
         case accountRestricted
+        case resetTimeDisplayLabel
+        case resetTimeCountdown
+        case resetTimeWeekday
+        case resetTimeDate
     }
 
     private static func pick(_ zhHans: String, _ en: String, _ ja: String, for language: ResolvedLanguage) -> String {
@@ -375,6 +379,10 @@ public enum L10n {
         )
         case .weeklyExhausted: pair = ("周限已尽", "Weekly 0%", "週次上限")
         case .accountRestricted: pair = ("已受限", "Limited", "制限中")
+        case .resetTimeDisplayLabel: pair = ("重置时间显示", "Reset Time Format", "リセット時刻表示")
+        case .resetTimeCountdown: pair = ("倒计时", "Countdown", "カウントダウン")
+        case .resetTimeWeekday: pair = ("星期", "Weekday", "曜日")
+        case .resetTimeDate: pair = ("日期", "Date", "日付")
         }
         return pick(pair.0, pair.1, pair.2, for: language)
     }

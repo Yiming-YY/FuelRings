@@ -8,7 +8,8 @@ public enum DemoData {
         customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
         ringStyle: RingDisplayStyle = .separate,
         visibleCategories: [RingCategory] = RingCategory.allCases,
-        language: AppLanguage = .system
+        language: AppLanguage = .system,
+        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown
     ) -> QuotaSnapshot {
         let minute: TimeInterval = 60
         let hour: TimeInterval = 3_600
@@ -77,7 +78,8 @@ public enum DemoData {
             ringStyle: ringStyle,
             visibleCategories: visibleCategories,
             codexExtras: extras,
-            language: language
+            language: language,
+            resetTimeDisplayMode: resetTimeDisplayMode
         )
     }
 
@@ -88,7 +90,8 @@ public enum DemoData {
         customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
         ringStyle: RingDisplayStyle = .concentric,
         visibleCategories: [RingCategory] = RingCategory.allCases,
-        language: AppLanguage = .system
+        language: AppLanguage = .system,
+        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown
     ) -> QuotaSnapshot {
         let hour: TimeInterval = 3_600
         let day = 24 * hour
@@ -154,7 +157,8 @@ public enum DemoData {
             ringStyle: ringStyle,
             visibleCategories: visibleCategories,
             codexExtras: extras,
-            language: language
+            language: language,
+            resetTimeDisplayMode: resetTimeDisplayMode
         )
     }
 }

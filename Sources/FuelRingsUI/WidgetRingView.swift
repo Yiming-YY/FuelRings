@@ -19,6 +19,7 @@ public struct WidgetRingView: View {
     public let isAccentedMode: Bool
     public let language: ResolvedLanguage
     public let blockReason: QuotaWindowRestriction?
+    public let resetTimeDisplayMode: ResetTimeDisplayMode
 
     public init(
         reading: RingReading,
@@ -28,7 +29,8 @@ public struct WidgetRingView: View {
         surface: WidgetSurfaceAppearance? = nil,
         isAccentedMode: Bool = false,
         language: ResolvedLanguage = .zhHans,
-        blockReason: QuotaWindowRestriction? = nil
+        blockReason: QuotaWindowRestriction? = nil,
+        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown
     ) {
         self.reading = reading
         self.now = now
@@ -38,6 +40,7 @@ public struct WidgetRingView: View {
         self.isAccentedMode = isAccentedMode
         self.language = language
         self.blockReason = blockReason
+        self.resetTimeDisplayMode = resetTimeDisplayMode
     }
 
     public var body: some View {
@@ -213,7 +216,13 @@ public struct WidgetRingView: View {
             return L10n.localizedSubtitleOverride(override, language: language)
         }
         if let resetAt = reading.resetAt {
-            return CountdownFormatter.format(resetAt: resetAt, now: now, language: language)
+            return CountdownFormatter.formatWidgetResetTime(
+                resetAt: resetAt,
+                now: now,
+                mode: resetTimeDisplayMode,
+                compactCountdown: false,
+                language: language
+            )
         }
         return " "
     }

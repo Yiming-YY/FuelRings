@@ -30,6 +30,121 @@ public enum WidgetSyncVisualState: Equatable, Sendable {
     }
 }
 
+public struct WidgetTimelineEntrySpec: Equatable, Sendable {
+    public let date: Date
+    public let syncState: WidgetSyncVisualState
+
+    public init(date: Date, syncState: WidgetSyncVisualState) {
+        self.date = date
+        self.syncState = syncState
+    }
+}
+
+public struct WidgetTimelineSchedule: Equatable, Sendable {
+    public let entries: [WidgetTimelineEntrySpec]
+    public let refreshAfter: Date
+
+    public static func build(
+        snapshot: QuotaSnapshot,
+        categories: [RingCategory],
+        triggerDate: Date?,
+        manualSyncCompletedAt: Date?,
+        now: Date,
+        calendar: Calendar = .current,
+        syncingTimeout: TimeInterval = 20.0,
+        updatedEligibilityWindow: TimeInterval = 5.0,
+        updatedDisplayDuration: TimeInterval = 3.0
+    ) -> WidgetTimelineSchedule {
+        let initialState = WidgetSyncVisualState.resolve(
+            triggerDate: triggerDate,
+            manualSyncCompletedAt: manualSyncCompletedAt,
+            now: now,
+            syncingTimeout: syncingTimeout,
+            updatedDisplayDuration: updatedEligibilityWindow
+        )
+        var entries = [WidgetTimelineEntrySpec(date: now, syncState: initialState)]
+
+        let visibleResetDates: [Date] = categories.flatMap { category in
+            snapshot.visibleWindowIDs(for: category).compactMap { id in
+                snapshot.reading(for: id).resetAt
+            }
+        }
+        let hasSub24hCountdown = snapshot.resetTimeDisplayMode == .countdown
+            && visibleResetDates.contains { resetAt in
+                resetAt > now && resetAt.timeIntervalSince(now) < 86_400
+            }
+
+        switch initialState {
+        case .syncing:
+            let idleDate = max(now.addingTimeInterval(1), (triggerDate ?? now).addingTimeInterval(syncingTimeout))
+            entries.append(WidgetTimelineEntrySpec(date: idleDate, syncState: .idle))
+            return WidgetTimelineSchedule(entries: entries, refreshAfter: idleDate)
+
+        case .updated:
+            let idleDate = now.addingTimeInterval(updatedDisplayDuration)
+            entries.append(WidgetTimelineEntrySpec(date: idleDate, syncState: .idle))
+            if hasSub24hCountdown {
+                for offset in [60, 120, 180, 300] {
+                    let date = now.addingTimeInterval(TimeInterval(offset))
+                    if date > idleDate {
+                        entries.append(WidgetTimelineEntrySpec(date: date, syncState: .idle))
+                    }
+                }
+                return WidgetTimelineSchedule(entries: entries, refreshAfter: now.addingTimeInterval(5 * 60))
+            }
+            return WidgetTimelineSchedule(entries: entries, refreshAfter: now.addingTimeInterval(15 * 60))
+
+        case .idle:
+            let horizon = now.addingTimeInterval(15 * 60)
+            if snapshot.resetTimeDisplayMode == .countdown {
+                if hasSub24hCountdown {
+                    for minute in 1...15 {
+                        entries.append(
+                            WidgetTimelineEntrySpec(
+                                date: now.addingTimeInterval(TimeInterval(minute * 60)),
+                                syncState: .idle
+                            )
+                        )
+                    }
+                } else {
+                    var eventDates = visibleResetDates.filter { $0 > now && $0 <= horizon }
+                    if let nextHour = calendar.nextDate(
+                        after: now,
+                        matching: DateComponents(minute: 0, second: 0),
+                        matchingPolicy: .nextTime,
+                        direction: .forward
+                    ), nextHour > now && nextHour <= horizon {
+                        eventDates.append(nextHour)
+                    }
+                    appendSortedUniqueIdleDates(eventDates, after: now, to: &entries)
+                }
+            } else {
+                var eventDates = visibleResetDates.filter { $0 > now && $0 <= horizon }
+                let nextMidnight = calendar.startOfDay(for: now.addingTimeInterval(86_400))
+                if nextMidnight > now && nextMidnight <= horizon {
+                    eventDates.append(nextMidnight)
+                }
+                appendSortedUniqueIdleDates(eventDates, after: now, to: &entries)
+            }
+            return WidgetTimelineSchedule(entries: entries, refreshAfter: horizon)
+        }
+    }
+
+    private static func appendSortedUniqueIdleDates(
+        _ candidates: [Date],
+        after minimumDate: Date,
+        to entries: inout [WidgetTimelineEntrySpec]
+    ) {
+        let sorted = candidates.filter { $0 > minimumDate }.sorted()
+        for date in sorted {
+            if let lastDate = entries.last?.date, abs(date.timeIntervalSince(lastDate)) < 1.0 {
+                continue
+            }
+            entries.append(WidgetTimelineEntrySpec(date: date, syncState: .idle))
+        }
+    }
+}
+
 public enum RingCategory: String, CaseIterable, Codable, Identifiable, Sendable {
     case claude
     case gemini
@@ -86,6 +201,22 @@ public enum MenuBarDisplayMode: String, CaseIterable, Codable, Sendable {
         switch self {
         case .iconOnly: return L10n.string(.menuBarIconOnly, language: language)
         case .lowQuotaDot: return L10n.string(.menuBarLowDot, language: language)
+        }
+    }
+}
+
+public enum ResetTimeDisplayMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case countdown
+    case weekday
+    case date
+
+    public var id: String { rawValue }
+
+    public func localizedName(_ language: ResolvedLanguage) -> String {
+        switch self {
+        case .countdown: return L10n.string(.resetTimeCountdown, language: language)
+        case .weekday: return L10n.string(.resetTimeWeekday, language: language)
+        case .date: return L10n.string(.resetTimeDate, language: language)
         }
     }
 }
@@ -432,6 +563,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
     public let visibleCategories: [RingCategory]
     public let codexExtras: CodexExtras?
     public let language: AppLanguage
+    public let resetTimeDisplayMode: ResetTimeDisplayMode
 
     private enum CodingKeys: String, CodingKey {
         case readings
@@ -444,6 +576,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         case visibleCategories
         case codexExtras
         case language
+        case resetTimeDisplayMode
     }
 
     public init(
@@ -456,7 +589,8 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         ringStyle: RingDisplayStyle = .separate,
         visibleCategories: [RingCategory] = RingCategory.allCases,
         codexExtras: CodexExtras? = nil,
-        language: AppLanguage = .system
+        language: AppLanguage = .system,
+        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown
     ) {
         self.readings = readings
         self.diagnostics = diagnostics
@@ -469,6 +603,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         self.visibleCategories = ordered.isEmpty ? RingCategory.allCases : ordered
         self.codexExtras = codexExtras
         self.language = language
+        self.resetTimeDisplayMode = resetTimeDisplayMode
     }
 
     public init(from decoder: any Decoder) throws {
@@ -485,6 +620,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         self.visibleCategories = ordered.isEmpty ? RingCategory.allCases : ordered
         self.codexExtras = try container.decodeIfPresent(CodexExtras.self, forKey: .codexExtras)
         self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
+        self.resetTimeDisplayMode = (try? container.decodeIfPresent(ResetTimeDisplayMode.self, forKey: .resetTimeDisplayMode)) ?? .countdown
     }
 
     public var resolvedThemeColor: ThemeColor {
@@ -561,7 +697,8 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
             ringStyle: settings.ringStyle,
             visibleCategories: settings.enabledCategories,
             codexExtras: codexExtras,
-            language: settings.language
+            language: settings.language,
+            resetTimeDisplayMode: settings.resetTimeDisplayMode
         )
     }
 
@@ -573,7 +710,8 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
             || ringStyle != previous.ringStyle
             || activeCategories != previous.activeCategories
             || codexExtras != previous.codexExtras
-            || language != previous.language {
+            || language != previous.language
+            || resetTimeDisplayMode != previous.resetTimeDisplayMode {
             return true
         }
         for id in RingID.allCases {
@@ -619,6 +757,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
     public var language: AppLanguage
     public var claudeDataSource: ClaudeDataSource
     public var hasCustomizedCategories: Bool
+    public var resetTimeDisplayMode: ResetTimeDisplayMode
 
     private enum CodingKeys: String, CodingKey {
         case refreshIntervalSeconds
@@ -641,6 +780,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         case language
         case claudeDataSource
         case hasCustomizedCategories
+        case resetTimeDisplayMode
     }
 
     public init(
@@ -663,7 +803,8 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         menuBarMode: MenuBarDisplayMode = .iconOnly,
         language: AppLanguage = .system,
         claudeDataSource: ClaudeDataSource = .auto,
-        hasCustomizedCategories: Bool = false
+        hasCustomizedCategories: Bool = false,
+        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown
     ) {
         self.refreshIntervalSeconds = refreshIntervalSeconds
         self.demoMode = demoMode
@@ -686,6 +827,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.language = language
         self.claudeDataSource = claudeDataSource
         self.hasCustomizedCategories = hasCustomizedCategories
+        self.resetTimeDisplayMode = resetTimeDisplayMode
     }
 
     public init(from decoder: any Decoder) throws {
@@ -713,6 +855,7 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
         self.claudeDataSource = try container.decodeIfPresent(ClaudeDataSource.self, forKey: .claudeDataSource) ?? .auto
         self.hasCustomizedCategories = try container.decodeIfPresent(Bool.self, forKey: .hasCustomizedCategories) ?? hadSavedCategories
+        self.resetTimeDisplayMode = (try? container.decodeIfPresent(ResetTimeDisplayMode.self, forKey: .resetTimeDisplayMode)) ?? .countdown
     }
 
     public var resolvedThemeColor: ThemeColor {

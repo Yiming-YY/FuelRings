@@ -25,6 +25,9 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private static let standaloneTitlebarHeight: CGFloat = 28
     private var standaloneWindow: StandaloneControlWindow?
     private var isProgrammaticWindowMove = false
+    private var popoverGlobalClickMonitor: Any?
+    private var popoverLocalEventMonitor: Any?
+    private var popoverResignActiveObserver: NSObjectProtocol?
 
     override init() {
         var loadedSettings = settingsStore.load()
@@ -46,7 +49,8 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                     customColor: loadedSettings.customColor,
                     ringStyle: loadedSettings.ringStyle,
                     visibleCategories: loadedSettings.enabledCategories,
-                    language: loadedSettings.language
+                    language: loadedSettings.language,
+                    resetTimeDisplayMode: loadedSettings.resetTimeDisplayMode
                 )
                 : QuotaSnapshot(
                     readings: [:],
@@ -56,7 +60,8 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                     customColor: loadedSettings.customColor,
                     ringStyle: loadedSettings.ringStyle,
                     visibleCategories: loadedSettings.enabledCategories,
-                    language: loadedSettings.language
+                    language: loadedSettings.language,
+                    resetTimeDisplayMode: loadedSettings.resetTimeDisplayMode
                 ))
         let initialSnapshot = rawInitialSnapshot.applyingDisplaySettings(loadedSettings)
 
@@ -112,6 +117,9 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             },
             onMenuBarModeChange: { [weak self] mode in
                 self?.updateMenuBarMode(mode)
+            },
+            onResetTimeDisplayModeChange: { [weak self] mode in
+                self?.applyResetTimeDisplayMode(mode)
             },
             onLanguageChange: { [weak self] language in
                 self?.applyLanguageSelection(language)
@@ -174,10 +182,85 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             width: QuotaMenuPopoverView.preferredSize.width,
             height: QuotaMenuPopoverView.preferredSize.height
         )
-        popover.behavior = .transient
+        popover.behavior = .applicationDefined
         popover.animates = true
         popover.appearance = NSAppearance(named: .darkAqua)
         popover.delegate = self
+    }
+
+    func popoverDidShow(_ notification: Notification) {
+        installPopoverDismissMonitors()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        removePopoverDismissMonitors()
+    }
+
+    private func installPopoverDismissMonitors() {
+        removePopoverDismissMonitors()
+
+        popoverGlobalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.popover.isShown, NSApp.modalWindow == nil else { return }
+                self.popover.performClose(nil)
+            }
+        }
+
+        popoverLocalEventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .keyDown]
+        ) { [weak self] event in
+            let type = event.type
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+            let keyCode = event.keyCode
+            let eventWindowNumber = event.windowNumber
+            let shouldConsume = MainActor.assumeIsolated {
+                guard let self, self.popover.isShown, NSApp.modalWindow == nil else {
+                    return false
+                }
+                if type == .keyDown {
+                    if keyCode == 53 && modifiers.isEmpty {
+                        self.popover.performClose(nil)
+                        return true
+                    }
+                    return false
+                }
+                let popoverWindowNumber = self.popover.contentViewController?.view.window?.windowNumber
+                let statusWindowNumber = self.statusItem.button?.window?.windowNumber
+                if eventWindowNumber != popoverWindowNumber && eventWindowNumber != statusWindowNumber {
+                    self.popover.performClose(nil)
+                }
+                return false
+            }
+            return shouldConsume ? nil : event
+        }
+
+        popoverResignActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: NSApp,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.popover.isShown, NSApp.modalWindow == nil else { return }
+                self.popover.performClose(nil)
+            }
+        }
+    }
+
+    private func removePopoverDismissMonitors() {
+        if let monitor = popoverGlobalClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            popoverGlobalClickMonitor = nil
+        }
+        if let monitor = popoverLocalEventMonitor {
+            NSEvent.removeMonitor(monitor)
+            popoverLocalEventMonitor = nil
+        }
+        if let observer = popoverResignActiveObserver {
+            NotificationCenter.default.removeObserver(observer)
+            popoverResignActiveObserver = nil
+        }
     }
 
     private static func makeMenuBarRingIcon(showWarningDot: Bool = false) -> NSImage {
@@ -270,6 +353,8 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             standaloneWindow?.orderOut(nil)
             refreshPanelState()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            NSApp.activate(ignoringOtherApps: true)
+            popover.contentViewController?.view.window?.makeKey()
         }
     }
 
@@ -386,10 +471,14 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                 SharedSnapshotStore.clearRefreshTrigger()
                 try? SharedSnapshotStore.writeManualSyncCompleted(now: Date())
             } else if let completedAt = SharedSnapshotStore.readManualSyncCompletedDate(),
-                      Date().timeIntervalSince(completedAt) > 3 {
+                      Date().timeIntervalSince(completedAt) > 5 {
                 SharedSnapshotStore.clearManualSyncCompleted()
             }
-            pushSnapshotAndReloadWidgets(model.snapshot, forceReload: forceWidgetReload)
+            pushSnapshotAndReloadWidgets(
+                model.snapshot,
+                forceReload: forceWidgetReload,
+                preserveManualSyncStatus: fromWidgetTrigger
+            )
             notificationManager.process(snapshot: model.snapshot, settings: model.settings)
         } else {
             pendingForcedReload = true
@@ -419,7 +508,14 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         }
     }
 
-    private func pushSnapshotAndReloadWidgets(_ snapshot: QuotaSnapshot, forceReload: Bool = true) {
+    private func pushSnapshotAndReloadWidgets(
+        _ snapshot: QuotaSnapshot,
+        forceReload: Bool = true,
+        preserveManualSyncStatus: Bool = false
+    ) {
+        if !preserveManualSyncStatus && forceReload {
+            SharedSnapshotStore.clearManualSyncCompleted()
+        }
         do {
             if try snapshotPublication.publish(snapshot, forceReload: forceReload) {
                 WidgetCenter.shared.reloadAllTimelines()
@@ -516,6 +612,15 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         model.settings.menuBarMode = mode
         settingsStore.save(model.settings)
         updateStatusItemAppearance()
+    }
+
+    private func applyResetTimeDisplayMode(_ mode: ResetTimeDisplayMode) {
+        model.settings.resetTimeDisplayMode = mode
+        settingsStore.save(model.settings)
+
+        let updated = model.snapshot.applyingDisplaySettings(model.settings)
+        model.snapshot = updated
+        pushSnapshotAndReloadWidgets(updated)
     }
 
     private func applyLanguageSelection(_ language: AppLanguage) {
@@ -645,6 +750,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     private func quitApp() {
+        removePopoverDismissMonitors()
         activityWatcher?.stop()
         NSApplication.shared.terminate(nil)
     }

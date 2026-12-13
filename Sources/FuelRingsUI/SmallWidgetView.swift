@@ -90,7 +90,8 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
                 isAccentedMode: isAccentedMode,
                 language: lang,
                 shortBlockReason: snapshot.windowBlockReason(for: category.shortWindowID),
-                longBlockReason: snapshot.windowBlockReason(for: category.longWindowID)
+                longBlockReason: snapshot.windowBlockReason(for: category.longWindowID),
+                resetTimeDisplayMode: snapshot.resetTimeDisplayMode
             )
 
             Spacer(minLength: 0)
@@ -164,7 +165,7 @@ public struct QuotaWidgetCompactTimeLabel: View {
                 .accessibilityHidden(true)
             Text(title ?? time)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
         }
         .font(.system(size: 9, weight: .regular))
         .monospacedDigit()

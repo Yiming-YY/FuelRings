@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import FuelRingsCore
+import WidgetKit
 
 struct RefreshQuotaIntent: AppIntent {
     static let title: LocalizedStringResource = "Refresh AI Quotas"
@@ -8,7 +9,10 @@ struct RefreshQuotaIntent: AppIntent {
     static let openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult {
-        try? SharedSnapshotStore.writeRefreshTrigger(now: Date())
+        let now = Date()
+        SharedSnapshotStore.clearManualSyncCompleted()
+        try? SharedSnapshotStore.writeRefreshTrigger(now: now)
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }

@@ -380,6 +380,7 @@ public struct ConcentricRingView: View {
     public let itemCount: Int
     public let shortBlockReason: QuotaWindowRestriction?
     public let longBlockReason: QuotaWindowRestriction?
+    public let resetTimeDisplayMode: ResetTimeDisplayMode
 
     public init(
         category: RingCategory,
@@ -393,7 +394,8 @@ public struct ConcentricRingView: View {
         language: ResolvedLanguage = .zhHans,
         itemCount: Int = 3,
         shortBlockReason: QuotaWindowRestriction? = nil,
-        longBlockReason: QuotaWindowRestriction? = nil
+        longBlockReason: QuotaWindowRestriction? = nil,
+        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown
     ) {
         self.category = category
         self.shortReading = shortReading
@@ -407,6 +409,7 @@ public struct ConcentricRingView: View {
         self.itemCount = itemCount
         self.shortBlockReason = shortBlockReason
         self.longBlockReason = longBlockReason
+        self.resetTimeDisplayMode = resetTimeDisplayMode
     }
 
     private struct Metrics {
@@ -653,7 +656,13 @@ public struct ConcentricRingView: View {
             return L10n.localizedSubtitleOverride(override, language: language)
         }
         if let resetAt = reading.resetAt {
-            return CountdownFormatter.formatCompact(resetAt: resetAt, now: now, language: language)
+            return CountdownFormatter.formatWidgetResetTime(
+                resetAt: resetAt,
+                now: now,
+                mode: resetTimeDisplayMode,
+                compactCountdown: true,
+                language: language
+            )
         }
         return ""
     }

@@ -48,41 +48,26 @@ private enum QuotaWidgetTimelineHelper {
     ) -> Timeline<QuotaTimelineEntry> {
         let snapshot = loadedSnapshot ?? placeholderSnapshot(now: now)
         let category = provider?.resolvedCategory(in: snapshot) ?? .claude
+        let categories = provider != nil ? [category] : snapshot.activeCategories
         let triggerDate = SharedSnapshotStore.readRefreshTriggerDate()
         let manualCompletedAt = SharedSnapshotStore.readManualSyncCompletedDate()
-        let initialState = WidgetSyncVisualState.resolve(
+        let schedule = WidgetTimelineSchedule.build(
+            snapshot: snapshot,
+            categories: categories,
             triggerDate: triggerDate,
             manualSyncCompletedAt: manualCompletedAt,
             now: now
         )
-        var entries = [
+        let entries = schedule.entries.map { spec in
             QuotaTimelineEntry(
-                date: now,
+                date: spec.date,
                 snapshot: snapshot,
                 isDemo: isDemo,
                 selectedCategory: category,
-                syncState: initialState
-            )
-        ]
-
-        let idleDate: Date?
-        switch initialState {
-        case .idle:
-            idleDate = nil
-        case .syncing:
-            idleDate = max(now.addingTimeInterval(1), (triggerDate ?? now).addingTimeInterval(20))
-        case .updated:
-            idleDate = max(now.addingTimeInterval(0.5), (manualCompletedAt ?? now).addingTimeInterval(3))
-        }
-
-        let minuteDates = (1..<60).map { now.addingTimeInterval(TimeInterval($0 * 60)) }
-        for date in ([idleDate].compactMap { $0 } + minuteDates) where date > entries[entries.count - 1].date {
-            entries.append(
-                QuotaTimelineEntry(date: date, snapshot: snapshot, isDemo: isDemo, selectedCategory: category)
+                syncState: spec.syncState
             )
         }
-        let nextRefresh = now.addingTimeInterval(15 * 60)
-        return Timeline(entries: entries, policy: .after(nextRefresh))
+        return Timeline(entries: entries, policy: .after(schedule.refreshAfter))
     }
 }
 

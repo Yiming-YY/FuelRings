@@ -1,6 +1,14 @@
 import Foundation
 
 public enum CountdownFormatter {
+    public static func soonText(language: ResolvedLanguage = .zhHans) -> String {
+        switch language {
+        case .zhHans: return "即将重置"
+        case .en: return "Soon"
+        case .ja: return "まもなく"
+        }
+    }
+
     public static func format(
         resetAt: Date,
         now: Date = Date(),
@@ -8,11 +16,7 @@ public enum CountdownFormatter {
     ) -> String {
         let delta = Int(resetAt.timeIntervalSince(now).rounded(.down))
         if delta <= 60 {
-            switch language {
-            case .zhHans: return "即将重置"
-            case .en: return "Soon"
-            case .ja: return "まもなく"
-            }
+            return soonText(language: language)
         }
         if delta < 3600 {
             let minutes = delta / 60
@@ -53,11 +57,7 @@ public enum CountdownFormatter {
     ) -> String {
         let delta = Int(resetAt.timeIntervalSince(now).rounded(.down))
         if delta <= 60 {
-            switch language {
-            case .zhHans: return "即将重置"
-            case .en: return "Soon"
-            case .ja: return "まもなく"
-            }
+            return soonText(language: language)
         }
         if delta < 3600 {
             let minutes = delta / 60
@@ -121,11 +121,123 @@ public enum CountdownFormatter {
             }
         }
 
-        let dateFormatter = DateFormatter()
-        dateFormatter.calendar = cal
-        dateFormatter.timeZone = timeZone
-        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-        dateFormatter.dateFormat = "M/d HH:mm"
+        let dateFormatter = makePOSIXFormatter(dateFormat: "M/d HH:mm", calendar: cal, timeZone: timeZone)
         return dateFormatter.string(from: resetAt)
+    }
+
+    public static func formatWidgetResetTime(
+        resetAt: Date,
+        now: Date = Date(),
+        mode: ResetTimeDisplayMode,
+        compactCountdown: Bool,
+        calendar: Calendar = .current,
+        timeZone: TimeZone = .current,
+        language: ResolvedLanguage = .zhHans
+    ) -> String {
+        switch mode {
+        case .countdown:
+            return compactCountdown
+                ? formatCompact(resetAt: resetAt, now: now, language: language)
+                : format(resetAt: resetAt, now: now, language: language)
+        case .weekday:
+            if resetAt <= now {
+                return soonText(language: language)
+            }
+            var cal = calendar
+            cal.timeZone = timeZone
+            let hhmm = makePOSIXFormatter(dateFormat: "HH:mm", calendar: cal, timeZone: timeZone).string(from: resetAt)
+            if cal.isDate(resetAt, inSameDayAs: now) {
+                return hhmm
+            }
+            let weekday = shortWeekdayLabel(for: resetAt, calendar: cal, language: language)
+            return "\(weekday) \(hhmm)"
+        case .date:
+            if resetAt <= now {
+                return soonText(language: language)
+            }
+            var cal = calendar
+            cal.timeZone = timeZone
+            let formatString = cal.isDate(resetAt, inSameDayAs: now) ? "HH:mm" : "M/d HH:mm"
+            return makePOSIXFormatter(dateFormat: formatString, calendar: cal, timeZone: timeZone).string(from: resetAt)
+        }
+    }
+
+    public static func formatPopoverResetLine(
+        resetAt: Date,
+        now: Date = Date(),
+        mode: ResetTimeDisplayMode,
+        calendar: Calendar = .current,
+        timeZone: TimeZone = .current,
+        language: ResolvedLanguage = .zhHans
+    ) -> String {
+        if resetAt <= now {
+            return soonText(language: language)
+        }
+
+        let exact: String
+        if mode == .weekday {
+            var cal = calendar
+            cal.timeZone = timeZone
+            let hhmm = makePOSIXFormatter(dateFormat: "HH:mm", calendar: cal, timeZone: timeZone).string(from: resetAt)
+            if cal.isDate(resetAt, inSameDayAs: now) {
+                switch language {
+                case .zhHans, .ja: exact = "今日 \(hhmm)"
+                case .en: exact = "Today \(hhmm)"
+                }
+            } else {
+                let weekday = shortWeekdayLabel(for: resetAt, calendar: cal, language: language)
+                exact = "\(weekday) \(hhmm)"
+            }
+        } else {
+            exact = formatExactResetTime(
+                resetAt: resetAt,
+                now: now,
+                calendar: calendar,
+                timeZone: timeZone,
+                language: language
+            )
+        }
+
+        let suffix = L10n.string(.resetSuffix, language: language)
+        switch language {
+        case .zhHans, .ja:
+            return "\(exact) \(suffix)"
+        case .en:
+            return "\(suffix) \(exact)"
+        }
+    }
+
+    private static func makePOSIXFormatter(
+        dateFormat: String,
+        calendar: Calendar,
+        timeZone: TimeZone
+    ) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = dateFormat
+        return formatter
+    }
+
+    private static func shortWeekdayLabel(
+        for date: Date,
+        calendar: Calendar,
+        language: ResolvedLanguage
+    ) -> String {
+        let weekdayIndex = calendar.component(.weekday, from: date) - 1
+        let labels: [String]
+        switch language {
+        case .zhHans:
+            labels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        case .en:
+            labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        case .ja:
+            labels = ["日", "月", "火", "水", "木", "金", "土"]
+        }
+        guard weekdayIndex >= 0 && weekdayIndex < labels.count else {
+            return ""
+        }
+        return labels[weekdayIndex]
     }
 }

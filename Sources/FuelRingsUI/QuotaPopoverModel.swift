@@ -108,6 +108,7 @@ public struct PopoverActions: Sendable {
     public var onIntervalChange: @MainActor (Int) -> Void
     public var onToggleShowMenuBarIcon: @MainActor () -> Void
     public var onMenuBarModeChange: @MainActor (MenuBarDisplayMode) -> Void
+    public var onResetTimeDisplayModeChange: @MainActor (ResetTimeDisplayMode) -> Void
     public var onLanguageChange: @MainActor (AppLanguage) -> Void
     public var onClaudeDataSourceChange: @MainActor (ClaudeDataSource) -> Void
     public var onToggleLaunchAtLogin: @MainActor () -> Void
@@ -132,6 +133,7 @@ public struct PopoverActions: Sendable {
         onIntervalChange: @escaping @MainActor (Int) -> Void = { _ in },
         onToggleShowMenuBarIcon: @escaping @MainActor () -> Void = {},
         onMenuBarModeChange: @escaping @MainActor (MenuBarDisplayMode) -> Void = { _ in },
+        onResetTimeDisplayModeChange: @escaping @MainActor (ResetTimeDisplayMode) -> Void = { _ in },
         onLanguageChange: @escaping @MainActor (AppLanguage) -> Void = { _ in },
         onClaudeDataSourceChange: @escaping @MainActor (ClaudeDataSource) -> Void = { _ in },
         onToggleLaunchAtLogin: @escaping @MainActor () -> Void = {},
@@ -155,6 +157,7 @@ public struct PopoverActions: Sendable {
         self.onIntervalChange = onIntervalChange
         self.onToggleShowMenuBarIcon = onToggleShowMenuBarIcon
         self.onMenuBarModeChange = onMenuBarModeChange
+        self.onResetTimeDisplayModeChange = onResetTimeDisplayModeChange
         self.onLanguageChange = onLanguageChange
         self.onClaudeDataSourceChange = onClaudeDataSourceChange
         self.onToggleLaunchAtLogin = onToggleLaunchAtLogin
