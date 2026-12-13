@@ -9,6 +9,7 @@ let package = Package(
     products: [
         .library(name: "FuelRingsCore", targets: ["FuelRingsCore"]),
         .library(name: "FuelRingsUI", targets: ["FuelRingsUI"]),
+        .executable(name: "FuelRingsUninstall", targets: ["FuelRingsUninstall"]),
         .executable(name: "FuelRingsSnapshotCLI", targets: ["FuelRingsSnapshotCLI"])
     ],
     targets: [
@@ -25,6 +26,11 @@ let package = Package(
             name: "FuelRingsSnapshotCLI",
             dependencies: ["FuelRingsCore", "FuelRingsUI"],
             path: "Sources/FuelRingsSnapshotCLI"
+        ),
+        .executableTarget(name: "FuelRingsUninstall"),
+        .testTarget(
+            name: "FuelRingsUninstallTests",
+            dependencies: ["FuelRingsUninstall", "FuelRingsCore"]
         ),
         .testTarget(
             name: "FuelRingsCoreTests",

@@ -49,6 +49,35 @@ cd FuelRings
 
 构建脚本会识别本地 Apple Development 签名身份。安装脚本会校验签名、注册小组件并启动 FuelRings。右键桌面，选择 **编辑小组件**，搜索 **FuelRings**，添加中号 **AI 额度** 或小号 **AI 额度 · 单厂双环**。
 
+## 卸载 FuelRings
+
+1. 在桌面和通知中心逐个右键点按 FuelRings 小组件，选择**移除小组件**。
+2. 打开 FuelRings，在**设置**里关闭**开机自启动**，再点面板底部的**退出**。如果应用已删除，在**系统设置 → 通用 → 登录项与扩展**里检查并移除 FuelRings。
+3. 用安装时的用户账户，在仓库根目录运行下面的预览命令。需要 Swift 6 工具链，无需重新构建应用、签名或使用 `sudo`。
+
+```bash
+./scripts/uninstall_app.sh --dry-run --purge
+```
+
+先核对应用路径、Bundle ID 和 App Group，再**只选一条**执行。默认路径是 `/Applications/FuelRings.app`。自定义安装时，给每条命令加上相同的前缀，例如 `DEST_APP="$HOME/Applications/FuelRings.app"`。
+
+| 目的 | 执行命令 |
+| --- | --- |
+| 卸载应用，保留设置和数据供重装 | `./scripts/uninstall_app.sh --apply` |
+| 同时清除当前用户的设置和已知数据 | `./scripts/uninstall_app.sh --apply --purge` |
+
+脚本校验应用和内嵌扩展，按路径请求注销小组件和应用，再将应用移到废纸篓。**`--purge` 会永久清除偏好设置**，并将缓存、HTTP 存储、窗口恢复状态、小组件容器和共享目录下的 `snapshot.json`、`refresh.trigger`、`manual_sync_completed.txt`、`small_page.txt` 移到废纸篓。使用相同标识的其他副本也会受影响。确认不再需要后，可在废纸篓中仅删除这些项目。加上 `--permanent` 和 `--apply` 会直接永久删除列出的文件，脚本不会自动切换到此方式。
+
+脚本保留共享目录中的其他文件、`~/.config/fuel-rings/`、第三方账号凭证、钥匙串、源码和构建副本。若自行配置了 `FUELRINGS_APP_GROUP_ID`，请单独核对该目录，避免误删共用数据。
+
+**应用已删除，想清理残留？** 从原预览或 `~/Library/Group Containers/` 确认原来的 `团队ID.包名前缀.shared`。将示例值换成自己的标识，先预览，确认后在同一条命令末尾加 `--apply`。没有团队前缀的组可设 `DEVELOPMENT_TEAM=""`。只在确认没有其他副本仍使用这些数据时执行。
+
+```bash
+DEVELOPMENT_TEAM=ABCDE12345 BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
+```
+
+**核对结果。** 退出码 `0` 表示预览、已完成或目标不存在，请看输出。退出码 `1` 表示中途停止，按报错检查签名、路径和权限。退出码 `2` 表示有未确认的清理项。已完成的步骤不会回滚。再次运行预览，检查登录项和小组件库。若仍显示 FuelRings，检查 `dist/`、`.build/xcode/` 和 Xcode DerivedData 下的其他应用副本，只将确认不需要的副本移到废纸篓，然后注销并重新登录 macOS。
+
 ## 隐私与本地审计
 
 FuelRings 不收集遥测，也不使用代理服务器。额度请求直接发送给下列服务。应用和小组件通过本地 App Group 共享额度与显示设置。凭证文件仅用于读取认证信息，应用不会改写这些文件。
