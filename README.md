@@ -49,6 +49,35 @@ cd FuelRings
 
 The build script detects your local Apple Development identity. The installer verifies the signature, registers the embedded widget, and opens FuelRings. Right-click the desktop, choose **Edit Widgets**, and search for **FuelRings**. Add **AI Quota** for the Medium widget or **AI Quota · Single Ring** for the Small widget.
 
+## Uninstall FuelRings
+
+1. Control-click each FuelRings widget on the desktop and in Notification Center and choose **Remove Widget**.
+2. In FuelRings **Settings**, turn off **Launch at Login**, then click **Quit** at the bottom of the panel. If the app is already gone, remove FuelRings under **System Settings → General → Login Items & Extensions**.
+3. From the repository root, preview the cleanup as the user who installed the app. The script needs the Swift 6 toolchain. No app rebuild, signing identity or `sudo` is required.
+
+```bash
+./scripts/uninstall_app.sh --dry-run --purge
+```
+
+Check the path, bundle ID and App Group. **Choose one** command below. The default path is `/Applications/FuelRings.app`. For a custom install, prefix every command with the original path, for example `DEST_APP="$HOME/Applications/FuelRings.app"`.
+
+| Goal | Command |
+| --- | --- |
+| Remove the app and keep settings and data for a reinstall | `./scripts/uninstall_app.sh --apply` |
+| Also clear this user's preferences and known local data | `./scripts/uninstall_app.sh --apply --purge` |
+
+The script checks the app and embedded extension, requests widget and app unregistration by path, then moves the app to the Trash. **`--purge` permanently clears preferences** and moves caches, HTTP storage, saved window state, the widget container and four App Group files to the Trash (`snapshot.json`, `refresh.trigger`, `manual_sync_completed.txt`, `small_page.txt`). Other copies with the same identifiers share this data. Review the Trash before deleting those items. Adding `--permanent` with `--apply` deletes listed files immediately. The script never falls back to permanent deletion.
+
+Other shared files, `~/.config/fuel-rings/`, provider credentials, Keychain items, source and build copies are preserved. If you set a separate `FUELRINGS_APP_GROUP_ID`, inspect that group separately before removing any shared data.
+
+**Already removed the app?** Find the original `TEAMID.prefix.shared` in the preview or in `~/Library/Group Containers/`. Replace the example IDs and preview below. If the group has no team prefix, set `DEVELOPMENT_TEAM=""`. Append `--apply` to the same command only after checking that no other copy uses the data.
+
+```bash
+DEVELOPMENT_TEAM=ABCDE12345 BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
+```
+
+**Verify the result.** Exit code `0` means preview, completion or no app at the selected path. Read the output. Code `1` means the script stopped. Check the reported path, signature and permissions. Code `2` means cleanup needs review. Completed steps are not rolled back. Preview again and check Login Items and the widget gallery. If FuelRings still appears, look for other app copies in `dist/`, `.build/xcode/` and Xcode DerivedData. Trash only unwanted copies and sign out of macOS and back in.
+
 ## Privacy & Local Audit
 
 FuelRings has no telemetry or proxy server. Usage requests go directly to the providers below. The app and WidgetKit share quota readings and settings-related display data through a local App Group. The credential files below are read for authentication and the app leaves them intact.
