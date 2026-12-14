@@ -82,8 +82,10 @@ extension QuotaMenuPopoverView {
     }
 
     private func hasLiveReading(for category: RingCategory) -> Bool {
-        model.snapshot.reading(for: category.shortWindowID).remainingFraction != nil
-            || model.snapshot.reading(for: category.longWindowID).remainingFraction != nil
+        model.snapshot.visibleWindowIDs(for: category).contains { id in
+            let reading = model.snapshot.reading(for: id)
+            return reading.remainingFraction != nil && !reading.isCached
+        }
     }
 
     @ViewBuilder
@@ -351,7 +353,7 @@ extension QuotaMenuPopoverView {
             ForEach(visibleIDs) { id in
                 let isShort = (id == category.shortWindowID)
                 windowDetailRow(
-                    label: L10n.string(isShort ? .shortWindow5h : .longWindow7d, language: language),
+                    label: model.snapshot.reading(for: id).customPeriod ?? L10n.string(isShort ? .shortWindow5h : .longWindow7d, language: language),
                     reading: model.snapshot.reading(for: id),
                     barColor: isShort ? shortColor : longColor,
                     now: now,
@@ -443,7 +445,7 @@ extension QuotaMenuPopoverView {
                 ForEach(visibleIDs) { id in
                     let isShort = (id == category.shortWindowID)
                     singleWindowTile(
-                        label: L10n.string(isShort ? .shortWindow5h : .longWindow7d, language: language),
+                        label: model.snapshot.reading(for: id).customPeriod ?? L10n.string(isShort ? .shortWindow5h : .longWindow7d, language: language),
                         reading: model.snapshot.reading(for: id),
                         barColor: isShort ? shortColor : longColor,
                         now: now,
@@ -496,9 +498,10 @@ extension QuotaMenuPopoverView {
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let fraction = reading.remainingFraction ?? 0.0
-        let pctText = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
+        let pctText = reading.percentageText
         let isDimmed = (blockReason != nil)
         let relativeText: String = {
+            if reading.isCached { return L10n.string(.staleReading, language: language) }
             if let blockReason {
                 return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
             }
@@ -508,7 +511,7 @@ extension QuotaMenuPopoverView {
             if let resetAt = reading.resetAt {
                 return CountdownFormatter.format(resetAt: resetAt, now: now, language: language)
             }
-            if reading.remainingPercentageInt == 100 {
+            if reading.remainingFraction == 1 {
                 return L10n.string(.fullQuota, language: language)
             }
             return L10n.string(.waitSync, language: language)
@@ -595,7 +598,6 @@ extension QuotaMenuPopoverView {
                 case .claudeCode:
                     return claudeCode
                 case .auto:
-                    // The aggregator includes a Claude Code diagnostic in Auto only when it supplies Claude readings.
                     if case .ok = claudeCode?.state { return claudeCode }
                     if case .ok = antigravity?.state { return antigravity }
                     return antigravity ?? claudeCode
@@ -650,9 +652,10 @@ extension QuotaMenuPopoverView {
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let fraction = reading.remainingFraction ?? 0.0
-        let pctText = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
+        let pctText = reading.percentageText
         let isDimmed = (blockReason != nil)
         let resetText: String = {
+            if reading.isCached { return L10n.string(.staleReading, language: language) }
             if let blockReason {
                 return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
             }
@@ -667,7 +670,7 @@ extension QuotaMenuPopoverView {
                     language: language
                 )
             }
-            if reading.remainingPercentageInt == 100 {
+            if reading.remainingFraction == 1 {
                 return L10n.string(.fullQuota, language: language)
             }
             return L10n.string(.waitSync, language: language)

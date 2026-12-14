@@ -20,10 +20,14 @@
 
 ## What you get
 
-- **Apple Fitness-style energy rings** for **Claude**, **Gemini**, and **Codex**: a Small widget for one provider and a Medium widget that adapts to one, two, or three, with Individual rings or Concentric dual rings (weekly window outside, five-hour window inside). Weekly-only plans collapse cleanly into a single thick ring, and 5h windows dim when the weekly cap hits 0% or the account is rate-limited (`allowed == false`).
-- **Auto / Light / Dark / Custom backgrounds**: follow macOS Appearance automatically, switch to an Apple Calendar-style pure white card or charcoal dark card, or dial any tint with the circular hue wheel and presets.
-- **Menu bar popover & standalone control window**: click a desktop widget body or reopen FuelRings via Spotlight to launch a draggable floating control window (while clicking the top-right widget sync button still refreshes silently in place), and optionally hide the menu bar icon in **Settings** on crowded/notch displays. Includes exact local reset times, Codex plan and reset-credit badges, low-quota and recovery notifications, and quick **Report a Bug / Suggest a Feature** links.
-- **Zero-config discovery & trilingual UI**: automatically detects local providers on first launch and follows macOS or switches between English, Simplified Chinese, and Japanese.
+- **Desktop widgets.** Pin a provider to a Small widget or compare up to three in Medium. In Medium, use individual rings or put the longer window outside the shorter one. Single-window plans get one ring.
+- **Menu bar.** Check local reset times as a countdown, weekday or date. Codex shows the plan and reset credits when available. Open a separate window from Spotlight or the widget body.
+- **Appearance.** Choose Auto, Light, Dark or a custom color. The interface follows macOS or uses English, Simplified Chinese or Japanese.
+- **Alerts and iPhone.** Enable low-quota and recovery notifications on your Mac. [Scriptable via iCloud Drive and HTTPS Bark alerts](extras/ios-scriptable/README.md) are independent and off by default.
+
+### What's new in 1.8.2 · Build 24
+
+Fixed clicks inside the menu bar panel and removed forced activation when you open it. Missing usage values no longer appear as 100%. Values such as `<1%` and `>99%` distinguish nearly empty or full windows from the exact limits. The widget confirms a manual refresh only after saving fresh readings.
 
 <p align="center">
   <img src="docs/assets/widget-light-concentric.png" width="380" alt="Light mode widget with concentric energy rings" />
@@ -36,18 +40,27 @@
 
 ## Build from source
 
-1. Install Xcode 16 or newer on macOS 14 or newer.
+1. Install Xcode 16 or later and Python 3 on macOS 14 or later.
 2. In **Xcode → Settings → Accounts**, sign in with a free Apple ID. Open **Manage Certificates…** and create an **Apple Development** certificate if needed.
 3. Build and install from the repository root.
 
 ```bash
 git clone https://github.com/Yiming-YY/FuelRings.git
 cd FuelRings
-./scripts/build_app.sh
-./scripts/install_app.sh
+./scripts/build_app.sh && ./scripts/install_app.sh
 ```
 
 The build script detects your local Apple Development identity. The installer verifies the signature, registers the embedded widget, and opens FuelRings. Right-click the desktop, choose **Edit Widgets**, and search for **FuelRings**. Add **AI Quota** for the Medium widget or **AI Quota · Single Ring** for the Small widget.
+
+### Updating an existing installation
+
+From a clean checkout on `main`, pull the latest source and rebuild with the same Apple Development certificate. Keep the same `DEST_APP` if you chose a custom location.
+
+```bash
+git pull --ff-only && ./scripts/build_app.sh && ./scripts/install_app.sh
+```
+
+The installer checks the app, widget, signing certificate and App Group before replacing anything. A different certificate, even for the same Apple ID, stops the update. If registration or launch fails, the installer attempts to restore the old app. If it cannot finish, keep the backup at the printed path.
 
 ## Uninstall FuelRings
 
@@ -66,14 +79,16 @@ Check the path, bundle ID and App Group. **Choose one** command below. The defau
 | Remove the app and keep settings and data for a reinstall | `./scripts/uninstall_app.sh --apply` |
 | Also clear this user's preferences and known local data | `./scripts/uninstall_app.sh --apply --purge` |
 
-The script checks the app and embedded extension, requests widget and app unregistration by path, then moves the app to the Trash. **`--purge` permanently clears preferences** and moves caches, HTTP storage, saved window state, the widget container and four App Group files to the Trash (`snapshot.json`, `refresh.trigger`, `manual_sync_completed.txt`, `small_page.txt`). Other copies with the same identifiers share this data. Review the Trash before deleting those items. Adding `--permanent` with `--apply` deletes listed files immediately. The script never falls back to permanent deletion.
+The script checks the app and embedded extension, requests widget and app unregistration by path, then moves the app to the Trash. **`--purge` permanently clears preferences** and moves caches, HTTP storage, saved window state, the widget container and five App Group files to the Trash (`snapshot.json`, `demo_snapshot.json`, `refresh.trigger`, `manual_sync_completed.txt`, `small_page.txt`). Other copies with the same identifiers share this data. Review the Trash before deleting those items. Adding `--permanent` with `--apply` deletes listed files immediately. The script never falls back to permanent deletion.
 
 Other shared files, `~/.config/fuel-rings/`, provider credentials, Keychain items, source and build copies are preserved. If you set a separate `FUELRINGS_APP_GROUP_ID`, inspect that group separately before removing any shared data.
+
+To remove phone data too, clear the Bark URL in Settings before uninstalling and delete the exported snapshot from iCloud Drive. The uninstaller leaves Keychain and iCloud Drive alone.
 
 **Already removed the app?** Find the original `TEAMID.prefix.shared` in the preview or in `~/Library/Group Containers/`. Replace the example IDs and preview below. If the group has no team prefix, set `DEVELOPMENT_TEAM=""`. Append `--apply` to the same command only after checking that no other copy uses the data.
 
 ```bash
-DEVELOPMENT_TEAM=ABCDE12345 BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
+DEVELOPMENT_TEAM="<YOUR_TEAM_ID>" BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
 ```
 
 **Verify the result.** Exit code `0` means preview, completion or no app at the selected path. Read the output. Code `1` means the script stopped. Check the reported path, signature and permissions. Code `2` means cleanup needs review. Completed steps are not rolled back. Preview again and check Login Items and the widget gallery. If FuelRings still appears, look for other app copies in `dist/`, `.build/xcode/` and Xcode DerivedData. Trash only unwanted copies and sign out of macOS and back in.
@@ -88,9 +103,15 @@ FuelRings has no telemetry or proxy server. Usage requests go directly to the pr
 | Claude Code | Reads `CLAUDE_CODE_OAUTH_TOKEN` or `~/.claude/.credentials.json`. The `Claude Code-credentials` Keychain lookup is available only when **Claude Code** is explicitly selected as the source. | `api.anthropic.com/api/oauth/usage` (experimental OAuth endpoint). | [ClaudeCodeQuotaProvider.swift](Sources/FuelRingsCore/Providers/ClaudeCodeQuotaProvider.swift) |
 | OpenAI Codex | Reads `~/.codex/auth.json`, or the file pointed to by `CODEX_AUTH_PATH`. The signed-in account ID is included when available. | `chatgpt.com/backend-api/wham/usage` (internal endpoint). | [CodexQuotaProvider.swift](Sources/FuelRingsCore/Providers/CodexQuotaProvider.swift) |
 | Activity refresh | Checks modification times for Codex history and SQLite files, Claude credentials and projects, Antigravity CLI conversations and logs, and the Antigravity desktop app's `DIPS-wal`. The watcher checks file metadata only. | None. | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |
-| App and widgets | Store preferences in macOS UserDefaults and share `snapshot.json` and `refresh.trigger` through the local App Group. | None. | [SettingsStore.swift](Sources/FuelRingsCore/SettingsStore.swift), [SharedSnapshotStore.swift](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
+| App and widgets | UserDefaults stores settings. Real and Demo readings use separate App Group files. The widget requests refreshes through local files. | None. | [SettingsStore](Sources/FuelRingsCore/SettingsStore.swift) · [SharedSnapshotStore](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
+| iCloud Drive (optional) | Exports active providers, windows, percentages, timestamps, status text, language and appearance. Excludes provider credentials, account IDs and Bark URLs. | Apple iCloud Drive when enabled. | [ICloudMirrorStore](Sources/FuelRingsCore/ICloudMirrorStore.swift) · [Scriptable](extras/ios-scriptable/FuelRings.js) |
+| Bark (optional) | The Mac stores the endpoint in Keychain. An older saved address is removed from preferences after successful migration. | Alert title, body and group go to your HTTPS endpoint when enabled or tested. | [BarkKeychain](Sources/FuelRingsApp/BarkKeychain.swift) · [BarkPushNotifier](Sources/FuelRingsCore/BarkPushNotifier.swift) |
 
 ## Troubleshooting FAQ
+
+**Why do I see Stale or `--`?** A temporary failure can leave the last verified reading visible for up to 30 minutes. A changed credential, an authentication rejection or an expired reading clears that cached value. `--` means the value is unknown.
+
+**Why hasn’t the widget refreshed?** Keep FuelRings running on your Mac. The top-right button asks it to fetch readings. macOS schedules the actual widget update. Demo uses separate data and skips alerts and iCloud writes.
 
 **Why is the widget missing from the desktop gallery?** Run the signed build and installer from the repository root, then open **Edit Widgets** again. The local Apple Development certificate signs both the app and the embedded extension.
 
@@ -106,6 +127,7 @@ FuelRings has no telemetry or proxy server. Usage requests go directly to the pr
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
+python3 -B -m unittest discover -s Tests
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg light --ring-style concentric --snapshot /tmp/fuelrings-light.png
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-en.png
 ```

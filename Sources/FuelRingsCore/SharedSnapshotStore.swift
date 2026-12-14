@@ -2,6 +2,7 @@ import Foundation
 
 public enum SharedSnapshotStore {
     public static let fileName = "snapshot.json"
+    private static let demoFileName = "demo_snapshot.json"
     public static let triggerFileName = "refresh.trigger"
     public static let manualSyncCompletedFileName = "manual_sync_completed.txt"
     public static let smallPageFileName = "small_page.txt"
@@ -42,7 +43,29 @@ public enum SharedSnapshotStore {
     }
 
     public static func writeRefreshTrigger(directoryURL: URL? = nil, now: Date = Date()) throws {
-        try writeTimestamp(now, to: triggerFileURL(directoryURL: directoryURL))
+        try withTriggerLock(directoryURL) {
+            try writeTimestamp(now, to: triggerFileURL(directoryURL: directoryURL))
+            clearManualSyncCompleted(directoryURL: directoryURL)
+        }
+    }
+
+    // Serialize trigger replacement and acknowledgment across the app and widget.
+    private static func withTriggerLock(_ directoryURL: URL?, perform: () throws -> Void) throws {
+        let directory = directoryURL ?? containerDirectoryURL()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fd = open(directory.path, O_RDONLY)
+        guard fd >= 0 else { throw CocoaError(.fileReadUnknown) }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        try perform()
+    }
+
+    static func finishRefresh(_ trigger: Date, success: Bool, now: Date, directoryURL: URL?) throws {
+        try withTriggerLock(directoryURL) {
+            guard trigger == readRefreshTriggerDate(directoryURL: directoryURL) else { return }
+            if success { try writeManualSyncCompleted(directoryURL: directoryURL, now: now) }
+            try FileManager.default.removeItem(at: triggerFileURL(directoryURL: directoryURL))
+        }
     }
 
     public static func readRefreshTriggerDate(directoryURL: URL? = nil) -> Date? {
@@ -96,7 +119,8 @@ public enum SharedSnapshotStore {
     }
 
     public static func snapshotModificationDate(directoryURL: URL? = nil) -> Date? {
-        let fileURL = snapshotFileURL(directoryURL: directoryURL)
+        let demo = (directoryURL ?? containerDirectoryURL()).appendingPathComponent(demoFileName)
+        let fileURL = FileManager.default.fileExists(atPath: demo.path) ? demo : snapshotFileURL(directoryURL: directoryURL)
         let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
         return attrs?[.modificationDate] as? Date
     }
@@ -110,8 +134,15 @@ public enum SharedSnapshotStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot)
 
-        let targetURL = snapshotFileURL(directoryURL: dir)
-        try data.write(to: targetURL, options: .atomic)
+        let demoURL = dir.appendingPathComponent(demoFileName)
+        if snapshot.isDemo {
+            try data.write(to: demoURL, options: .atomic)
+        } else {
+            try data.write(to: snapshotFileURL(directoryURL: dir), options: .atomic)
+            if FileManager.default.fileExists(atPath: demoURL.path) {
+                try FileManager.default.removeItem(at: demoURL)
+            }
+        }
     }
 
     public static func smallPageFileURL(directoryURL: URL? = nil) -> URL {
@@ -148,14 +179,18 @@ public enum SharedSnapshotStore {
         return next
     }
 
-    public static func load(directoryURL: URL? = nil) -> QuotaSnapshot? {
-        let fileURL = snapshotFileURL(directoryURL: directoryURL)
+    public static func load(directoryURL: URL? = nil, includeDemo: Bool = true) -> QuotaSnapshot? {
+        let demo = (directoryURL ?? containerDirectoryURL()).appendingPathComponent(demoFileName)
+        let useDemo = includeDemo && FileManager.default.fileExists(atPath: demo.path)
+        let fileURL = useDemo ? demo : snapshotFileURL(directoryURL: directoryURL)
         guard let data = try? Data(contentsOf: fileURL) else {
             return nil
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(QuotaSnapshot.self, from: data)
+        guard let snapshot = try? decoder.decode(QuotaSnapshot.self, from: data),
+              snapshot.isDemo == useDemo else { return nil }
+        return snapshot
     }
 }
 
@@ -170,10 +205,15 @@ public struct WidgetSnapshotPublication {
     public mutating func publish(
         _ snapshot: QuotaSnapshot,
         forceReload: Bool,
+        manualTrigger: Date? = nil,
         now: Date = Date(),
         directoryURL: URL? = nil
     ) throws -> Bool {
         try SharedSnapshotStore.save(snapshot, directoryURL: directoryURL)
+        if let manualTrigger {
+            try SharedSnapshotStore.finishRefresh(manualTrigger, success: snapshot.hasFreshData,
+                                                  now: now, directoryURL: directoryURL)
+        }
         let shouldReload = forceReload
             || snapshot.hasMeaningfulChange(comparedTo: lastPushedSnapshot)
             || now.timeIntervalSince(lastWidgetReloadAt) >= 600

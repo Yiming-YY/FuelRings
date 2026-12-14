@@ -26,7 +26,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
         self.snapshot = snapshot
         self.category = category
         self.now = now
-        self.isDemo = isDemo
+        self.isDemo = snapshot.isDemo || isDemo
         self.isAccentedMode = isAccentedMode
         self.systemColorSchemeOverride = systemColorSchemeOverride
         self.headerTrailingAccessory = headerTrailingAccessory()
@@ -56,7 +56,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
 
         VStack(spacing: 4) {
             HStack(spacing: 4) {
-                Text(L10n.string(.widgetTitle, language: lang))
+                Text(isDemo ? "AI" : L10n.string(.widgetTitle, language: lang))
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(titleColor)
                     .lineLimit(1)
@@ -65,6 +65,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
 
                 if isDemo {
                     Text("DEMO")
+                        .fixedSize()
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(badgeColor)
                         .padding(.horizontal, 4)
@@ -148,7 +149,7 @@ public struct QuotaWidgetCompactTimeLabel: View {
     }
 
     public var body: some View {
-        let time = widgetSyncTimeFormatter.string(from: snapshot.fetchedAt)
+        let time = snapshot.lastSuccessfulSync.map { widgetSyncTimeFormatter.string(from: $0) } ?? "--:--"
         let language = snapshot.language.resolved()
         let isLight = WidgetSurfaceAppearance.resolve(
             mode: snapshot.backgroundMode,

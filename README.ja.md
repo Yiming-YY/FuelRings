@@ -20,10 +20,14 @@
 
 ## 主な機能
 
-- **Apple Fitness 風のエネルギーリング**：**Claude**・**Gemini**・**Codex** に対応。Small（1プロバイダー）および Medium（1〜3プロバイダー自動調整）を用意し、個別リング／同心二重リング（外側：週間枠、内側：5時間枠）を切り替えられます。週間枠のみのプランでは自動的に単環表示へ最適化され、週間上限に達した際（0%）やアカウント制限時は 5時間枠をグレーアウトして誤認を防ぎます。
-- **自動 / ライト / ダーク / カスタムの 4 つの背景モード**：macOS の外観に自動で合わせるモードに加え、Apple カレンダー風の純白カード、チャコールブラック、さらにカラーホイールやプリセットによる自由な配色が可能です。
-- **メニューバー＆独立コントロールウィンドウ**：メニューバーのポップオーバーに加えて、デスクトップウィジェット本体のクリックや Spotlight 検索からドラッグ可能な独立コントロールパネルを直接開けます（右上の同期ボタンのみクリックすれば静かに再取得）。ノッチ付き MacBook 等でメニューバーが混雑している場合は、設定からメニューバーアイコンを非表示にすることも可能です。そのほか、正確なローカルリセット時刻、Codex プラン／リセット券バッジ、低残量・満額回復通知、**設定**下部の GitHub Issues フィードバック入口を備えています。
-- **ゼロ設定の自動検出＆日英中 3言語 UI**：初回起動時にローカル設定済みのプロバイダーを自動検出し、システム言語追従または日本語・英語・簡体字中国語の切り替えに対応します。
+- **デスクトップウィジェット**　小サイズでは表示するサービスを固定でき、中サイズでは最大 3 つを比較できます。中サイズでは個別リングと二重リングを切り替えられ、二重リングでは外側が長期、内側が短期の残量を示します。期間が 1 つだけのプランではリングも 1 本です。
+- **メニューバー**　リセット時刻はカウントダウン・曜日・日付から選べます。Codex のプランやリセット券も取得できれば表示します。ウィジェット本体または Spotlight から独立ウインドウを開けます。
+- **外観と言語**　自動・ライト・ダーク・カスタムカラーに対応。表示言語はシステム設定のほか、日本語・英語・簡体字中国語から選べます。
+- **通知と iPhone 連携**　残量低下や全回復を Mac で通知します。[iCloud 経由の Scriptable ウィジェットと Bark 通知](extras/ios-scriptable/README.md) は個別に有効化でき、初期設定では両方ともオフです。
+
+### 1.8.2 の変更点 · ビルド 24
+
+メニューバーのパネル内でボタンをクリックできない問題を修正しました。パネルを開いてもアプリを強制的に前面に出しません。使用量が不明なときに 100% と表示せず、残量が 0% や 100% に近い場合は `<1%` や `>99%` と表示します。手動更新では最新の残量を保存してから完了を表示します。
 
 <p align="center">
   <img src="docs/assets/widget-light-concentric.png" width="380" alt="ライトモードの同心二重リングウィジェット" />
@@ -36,18 +40,27 @@
 
 ## ソースからのビルド
 
-1. macOS 14 以降に Xcode 16 以降をインストールします。
+1. macOS 14 以降で Xcode 16 以降と Python 3 を用意します。
 2. **Xcode → Settings → Accounts** で無料 Apple ID にサインインし、**Manage Certificates…** から必要に応じて **Apple Development** 証明書を作成します。
 3. リポジトリのルートディレクトリで以下を実行します。
 
 ```bash
 git clone https://github.com/Yiming-YY/FuelRings.git
 cd FuelRings
-./scripts/build_app.sh
-./scripts/install_app.sh
+./scripts/build_app.sh && ./scripts/install_app.sh
 ```
 
 ビルドスクリプトがローカルの Apple Development 証明書を自動検出し、インストーラーが署名検証・ウィジェット拡張の登録・FuelRings の起動まで行います。デスクトップを右クリックして **ウィジェットを編集** を開き、**FuelRings** を検索して中サイズの **AI Quota** または小サイズの **AI Quota · Single Ring** を追加してください。
+
+### インストール済みの場合
+
+リポジトリのルートで、現在のブランチが `main` で未コミットの変更がないことを確認します。前回と同じ Apple Development 証明書でビルドしてください。インストール先を変更した場合は、今回も同じ `DEST_APP` を指定します。
+
+```bash
+git pull --ff-only && ./scripts/build_app.sh && ./scripts/install_app.sh
+```
+
+インストーラーはアプリ本体、ウィジェット、署名証明書、App Group を確認します。同じ Apple ID でも証明書が変わると上書きを中止します。登録や起動に失敗した場合は旧版の復元を試みます。復元できない場合は、ターミナルに表示されたバックアップを保管してください。
 
 ## FuelRings のアンインストール
 
@@ -66,14 +79,16 @@ cd FuelRings
 | アプリを削除し、再インストール用に設定とデータを残す | `./scripts/uninstall_app.sh --apply` |
 | このユーザの設定と既知のローカルデータも消去する | `./scripts/uninstall_app.sh --apply --purge` |
 
-スクリプトはアプリと拡張機能を検証し、パスを指定してウィジェットとアプリの登録解除を要求した後、アプリをゴミ箱に移します。**`--purge` は環境設定を完全に消去**し、キャッシュ、HTTP ストレージ、ウインドウの復元情報、ウィジェットのコンテナ、App Group の 4 ファイル（`snapshot.json`、`refresh.trigger`、`manual_sync_completed.txt`、`small_page.txt`）をゴミ箱に移します。同じ識別子のコピーにも影響します。内容を確認してから、ゴミ箱の対象項目だけを削除してください。`--apply` に `--permanent` を追加すると、一覧のファイルを直ちに完全削除します。自動で完全削除に切り替わることはありません。
+スクリプトはアプリと拡張機能を検証し、パスを指定してウィジェットとアプリの登録解除を要求した後、アプリをゴミ箱に移します。**`--purge` は環境設定を完全に消去**し、キャッシュ、HTTP ストレージ、ウインドウの復元情報、ウィジェットのコンテナ、App Group の 5 ファイル（`snapshot.json`、`demo_snapshot.json`、`refresh.trigger`、`manual_sync_completed.txt`、`small_page.txt`）をゴミ箱に移します。同じ識別子のコピーにも影響します。内容を確認してから、ゴミ箱の対象項目だけを削除してください。`--apply` に `--permanent` を追加すると、一覧のファイルを直ちに完全削除します。自動で完全削除に切り替わることはありません。
 
 共有フォルダ内のほかのファイル、`~/.config/fuel-rings/`、各サービスの認証情報、キーチェーン、ソース、ビルドしたコピーは残ります。`FUELRINGS_APP_GROUP_ID` を別途設定した場合は、そのグループの共有データを個別に確認してください。
+
+スマートフォン連携のデータも消す場合は、アンインストール前に設定で Bark の URL を消去し、iCloud Drive のスナップショットを手動で削除してください。アンインストーラーはキーチェーンや iCloud Drive のデータを削除しません。
 
 **アプリを削除済みの場合**は、プレビューまたは `~/Library/Group Containers/` で元の `チームID.接頭辞.shared` を確認します。下の例を実際の識別子に置き換えてプレビューします。チーム ID がない場合は `DEVELOPMENT_TEAM=""` と指定します。ほかのコピーがデータを使っていないことを確認してから同じコマンドに `--apply` を追加します。
 
 ```bash
-DEVELOPMENT_TEAM=ABCDE12345 BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
+DEVELOPMENT_TEAM="<YOUR_TEAM_ID>" BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
 ```
 
 **結果の確認。** 終了コード `0` はプレビュー、処理完了、または指定先にアプリがないことを示します。出力を確認してください。`1` は途中停止です。表示されたパス、署名、アクセス権を確認します。`2` は登録解除などの確認が必要です。完了した処理は元に戻りません。再度プレビューし、ログイン項目とウィジェットギャラリーを確認します。FuelRings がまだ表示される場合は `dist/`、`.build/xcode/`、Xcode の DerivedData にあるコピーを確認し、不要なアプリだけをゴミ箱に移してから macOS にログインし直します。
@@ -88,9 +103,15 @@ FuelRings にテレメトリや中継プロキシサーバーはありません�
 | Claude Code | `CLAUDE_CODE_OAUTH_TOKEN` または `~/.claude/.credentials.json` を参照。**設定**でデータソースに **Claude Code** を明示選択した場合のみ、キーチェーン項目 `Claude Code-credentials` を参照する場合があります。 | `api.anthropic.com/api/oauth/usage`（実験的 OAuth エンドポイント）。 | [ClaudeCodeQuotaProvider.swift](Sources/FuelRingsCore/Providers/ClaudeCodeQuotaProvider.swift) |
 | OpenAI Codex | `~/.codex/auth.json` または `CODEX_AUTH_PATH` のファイルを読み取り、サインイン済みアカウント ID があれば併せて送信します。 | `chatgpt.com/backend-api/wham/usage`（内部エンドポイント）。 | [CodexQuotaProvider.swift](Sources/FuelRingsCore/Providers/CodexQuotaProvider.swift) |
 | アクティビティ連動更新 | Codex の履歴／SQLite ファイル、Claude の認証情報／プロジェクト、Antigravity CLI の会話ログ、Antigravity デスクトップアプリの `DIPS-wal` の更新時刻のみを監視します。 | なし。 | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |
-| アプリ本体＆ウィジェット | macOS の UserDefaults に設定を保存し、ローカル App Group 経由で `snapshot.json` と `refresh.trigger` を共有します。 | なし。 | [SettingsStore.swift](Sources/FuelRingsCore/SettingsStore.swift), [SharedSnapshotStore.swift](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
+| アプリとウィジェット | 設定は UserDefaults に保存します。実データとデモデータは App Group 内の別ファイルに保存し、更新要求もローカルファイルで伝えます。 | なし。 | [SettingsStore](Sources/FuelRingsCore/SettingsStore.swift) · [SharedSnapshotStore](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
+| iCloud Drive（任意） | 対象サービス、期間、残量、時刻、状態の説明、言語、外観を出力します。認証情報、アカウント ID、Bark URL は含みません。 | 有効時のみ Apple iCloud Drive で同期。 | [ICloudMirrorStore](Sources/FuelRingsCore/ICloudMirrorStore.swift) · [Scriptable](extras/ios-scriptable/FuelRings.js) |
+| Bark（任意） | 送信先は Mac のキーチェーンに保存します。移行成功後に設定内の旧 URL を消去します。 | 有効時とテスト時に、通知のタイトル・本文・グループを指定の HTTPS URL に送信します。 | [BarkKeychain](Sources/FuelRingsApp/BarkKeychain.swift) · [BarkPushNotifier](Sources/FuelRingsCore/BarkPushNotifier.swift) |
 
 ## よくある質問（FAQ）
+
+**「古いデータ」や `--` が表示されるのはなぜですか？** 一時的な通信障害では、最後に取得した値を最大 30 分間表示します。認証情報の変更、認証エラー、期限切れの場合は該当するキャッシュを破棄します。`--` は残量が不明な状態です。
+
+**ウィジェットを更新できません。** Mac で FuelRings を起動したままにしてください。右上のボタンでアプリに更新を依頼し、実際の表示時刻は macOS が決めます。デモモードでは専用データを使い、通知や iCloud への書き込みは行いません。
 
 **デスクトップのウィジェットギャラリーに FuelRings が表示されません。** リポジトリルートから署名付きビルドとインストールスクリプトを再実行したうえで、**ウィジェットを編集** を開き直してください。本体アプリと埋め込み拡張機能の両方がローカルの Apple Development 証明書で署名されます。
 
@@ -106,6 +127,7 @@ FuelRings にテレメトリや中継プロキシサーバーはありません�
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
+python3 -B -m unittest discover -s Tests
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang ja --bg light --ring-style concentric --snapshot /tmp/fuelrings-light.png
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang ja --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-ja.png
 ```

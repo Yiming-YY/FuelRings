@@ -489,6 +489,8 @@ public struct RingReading: Equatable, Codable, Sendable {
     public let resetAt: Date?
     public let subtitleOverride: String?
     public let statusNote: String?
+    public let windowSeconds: Int?
+    public let lastSuccessAt: Date?
     private let cached: Bool?
     private let notApplicable: Bool?
 
@@ -502,7 +504,9 @@ public struct RingReading: Equatable, Codable, Sendable {
         subtitleOverride: String? = nil,
         statusNote: String? = nil,
         isCached: Bool = false,
-        isNotApplicable: Bool = false
+        isNotApplicable: Bool = false,
+        windowSeconds: Int? = nil,
+        lastSuccessAt: Date? = nil
     ) {
         self.id = id
         if let remainingFraction {
@@ -513,8 +517,33 @@ public struct RingReading: Equatable, Codable, Sendable {
         self.resetAt = resetAt
         self.subtitleOverride = subtitleOverride
         self.statusNote = statusNote
+        self.windowSeconds = windowSeconds
+        self.lastSuccessAt = lastSuccessAt
         self.cached = isCached ? true : nil
         self.notApplicable = isNotApplicable ? true : nil
+    }
+
+    public var percentageText: String {
+        guard let fraction = remainingFraction, let percent = remainingPercentageInt else { return "--" }
+        if fraction > 0 && fraction < 0.01 { return "<1%" }
+        if fraction > 0.99 && fraction < 1 { return ">99%" }
+        return "\(percent)%"
+    }
+
+    public var customPeriod: String? {
+        guard let seconds = windowSeconds else { return nil }
+        if seconds == (id == id.category.shortWindowID ? 18_000 : 604_800) { return nil }
+        guard seconds > 0 else { return "—" }
+        if seconds == 86_400 { return "24h" }
+        for (unit, suffix) in [(86_400, "d"), (3_600, "h"), (60, "m"), (1, "s")] where seconds % unit == 0 {
+            return "\(seconds / unit)\(suffix)"
+        }
+        return nil
+    }
+
+    public func localizedTitle(_ language: ResolvedLanguage) -> String {
+        if let customPeriod { return "\(id.category.displayName) \(customPeriod)" }
+        return id.localizedTitle(language)
     }
 
     public var remainingPercentageInt: Int? {
@@ -528,6 +557,18 @@ public struct ProviderStatus: Equatable, Codable, Sendable {
         case ok(detail: String)
         case unconfigured(hint: String)
         case error(message: String)
+    }
+
+    // Process-local credential identity. Never serialize it into shared snapshots.
+    private enum CodingKeys: CodingKey { case providerName, state, updatedAt }
+    var credentialScope: Int?
+    var invalidCredentials = false
+
+    func scoped(to scope: Int, invalid: Bool = false) -> Self {
+        var copy = self
+        copy.credentialScope = scope
+        copy.invalidCredentials = invalid
+        return copy
     }
 
     public let providerName: String
@@ -556,6 +597,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
     public let readings: [RingID: RingReading]
     public let diagnostics: [ProviderStatus]
     public let fetchedAt: Date
+    public let isDemo: Bool
     public let theme: WidgetTheme
     public let backgroundMode: WidgetBackgroundMode
     public let customColor: ThemeColor
@@ -569,6 +611,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         case readings
         case diagnostics
         case fetchedAt
+        case isDemo
         case theme
         case backgroundMode
         case customColor
@@ -583,6 +626,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         readings: [RingID: RingReading],
         diagnostics: [ProviderStatus],
         fetchedAt: Date = Date(),
+        isDemo: Bool = false,
         theme: WidgetTheme = .weatherSlate,
         backgroundMode: WidgetBackgroundMode = .custom,
         customColor: ThemeColor = WidgetTheme.weatherSlate.presetColor,
@@ -595,6 +639,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         self.readings = readings
         self.diagnostics = diagnostics
         self.fetchedAt = fetchedAt
+        self.isDemo = isDemo
         self.theme = theme
         self.backgroundMode = backgroundMode
         self.customColor = customColor
@@ -611,6 +656,13 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         self.readings = try container.decode([RingID: RingReading].self, forKey: .readings)
         self.diagnostics = try container.decode([ProviderStatus].self, forKey: .diagnostics)
         self.fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
+        self.isDemo = try container.decodeIfPresent(Bool.self, forKey: .isDemo)
+            ?? diagnostics.contains { status in
+                if case .ok(let detail) = status.state {
+                    return detail.hasPrefix("演示模式") || detail.hasPrefix("边界预览")
+                }
+                return false
+            }
         self.theme = try container.decodeIfPresent(WidgetTheme.self, forKey: .theme) ?? .weatherSlate
         self.backgroundMode = (try? container.decodeIfPresent(WidgetBackgroundMode.self, forKey: .backgroundMode)) ?? .custom
         self.customColor = try container.decodeIfPresent(ThemeColor.self, forKey: .customColor) ?? self.theme.presetColor
@@ -658,14 +710,14 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         let cat = id.category
         if id == cat.shortWindowID {
             let longReading = reading(for: cat.longWindowID)
-            if !longReading.isNotApplicable, longReading.remainingPercentageInt == 0 {
+            if !longReading.isNotApplicable, longReading.remainingFraction == 0, longReading.windowSeconds == nil || longReading.windowSeconds == 604_800 {
                 return .weeklyExhausted
             }
             if isProviderRestricted(for: cat) {
                 return .accountRestricted
             }
         } else if id == cat.longWindowID {
-            if isProviderRestricted(for: cat), reading(for: id).remainingPercentageInt != 0 {
+            if isProviderRestricted(for: cat), reading(for: id).remainingFraction != 0 {
                 return .accountRestricted
             }
         }
@@ -686,11 +738,47 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         }.min()
     }
 
+    public static let cacheLifetime: TimeInterval = 30 * 60
+
+    public var lastSuccessfulSync: Date? {
+        activeRingIDs.compactMap { id -> Date? in
+            let value = reading(for: id)
+            guard value.remainingFraction != nil else { return nil }
+            return value.lastSuccessAt ?? fetchedAt
+        }.min()
+    }
+
+    public var hasFreshData: Bool {
+        !isDemo && activeCategories.allSatisfy { category in
+            let windows = visibleWindowIDs(for: category).map { reading(for: $0) }
+            return windows.allSatisfy { !$0.isCached && $0.remainingFraction != nil }
+        }
+    }
+
+    public func removingExpiredReadings(at date: Date) -> Self {
+        guard !isDemo else { return self }
+        var valid = readings
+        for (id, reading) in readings where reading.remainingFraction != nil {
+            let age = date.timeIntervalSince(reading.lastSuccessAt ?? fetchedAt)
+            if age >= Self.cacheLifetime || age < -60 {
+                valid[id] = RingReading(id: id, remainingFraction: nil, subtitleOverride: "待同步",
+                                        windowSeconds: reading.windowSeconds)
+            }
+        }
+        guard valid != readings else { return self }
+        return QuotaSnapshot(readings: valid, diagnostics: diagnostics, fetchedAt: fetchedAt,
+                             theme: theme, backgroundMode: backgroundMode, customColor: customColor,
+                             ringStyle: ringStyle, visibleCategories: visibleCategories,
+                             codexExtras: valid[.codex5h]?.remainingFraction != nil || valid[.codex7d]?.remainingFraction != nil ? codexExtras : nil,
+                             language: language, resetTimeDisplayMode: resetTimeDisplayMode)
+    }
+
     public func applyingDisplaySettings(_ settings: WidgetSettings) -> QuotaSnapshot {
         QuotaSnapshot(
             readings: readings,
             diagnostics: diagnostics,
             fetchedAt: fetchedAt,
+            isDemo: isDemo,
             theme: settings.theme,
             backgroundMode: settings.backgroundMode,
             customColor: settings.customColor,
@@ -704,7 +792,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
 
     public func hasMeaningfulChange(comparedTo previous: QuotaSnapshot?) -> Bool {
         guard let previous else { return true }
-        if theme != previous.theme
+        if isDemo != previous.isDemo || theme != previous.theme
             || backgroundMode != previous.backgroundMode
             || customColor != previous.customColor
             || ringStyle != previous.ringStyle
@@ -717,7 +805,7 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         for id in RingID.allCases {
             let lhs = reading(for: id)
             let rhs = previous.reading(for: id)
-            if lhs.remainingPercentageInt != rhs.remainingPercentageInt {
+            if lhs.percentageText != rhs.percentageText || lhs.isCached != rhs.isCached || lhs.windowSeconds != rhs.windowSeconds {
                 return true
             }
             if lhs.isNotApplicable != rhs.isNotApplicable {
@@ -758,6 +846,10 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
     public var claudeDataSource: ClaudeDataSource
     public var hasCustomizedCategories: Bool
     public var resetTimeDisplayMode: ResetTimeDisplayMode
+    public var iCloudMirrorEnabled: Bool
+    public var barkPushEnabled: Bool
+    // Runtime only. The host stores this endpoint in Keychain.
+    public var barkServerURL: String = ""
 
     private enum CodingKeys: String, CodingKey {
         case refreshIntervalSeconds
@@ -781,6 +873,8 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         case claudeDataSource
         case hasCustomizedCategories
         case resetTimeDisplayMode
+        case iCloudMirrorEnabled
+        case barkPushEnabled
     }
 
     public init(
@@ -804,7 +898,10 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         language: AppLanguage = .system,
         claudeDataSource: ClaudeDataSource = .auto,
         hasCustomizedCategories: Bool = false,
-        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown
+        resetTimeDisplayMode: ResetTimeDisplayMode = .countdown,
+        iCloudMirrorEnabled: Bool = false,
+        barkPushEnabled: Bool = false,
+        barkServerURL: String = ""
     ) {
         self.refreshIntervalSeconds = refreshIntervalSeconds
         self.demoMode = demoMode
@@ -828,6 +925,9 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.claudeDataSource = claudeDataSource
         self.hasCustomizedCategories = hasCustomizedCategories
         self.resetTimeDisplayMode = resetTimeDisplayMode
+        self.iCloudMirrorEnabled = iCloudMirrorEnabled
+        self.barkPushEnabled = barkPushEnabled
+        self.barkServerURL = barkServerURL
     }
 
     public init(from decoder: any Decoder) throws {
@@ -856,6 +956,8 @@ public struct WidgetSettings: Equatable, Codable, Sendable {
         self.claudeDataSource = try container.decodeIfPresent(ClaudeDataSource.self, forKey: .claudeDataSource) ?? .auto
         self.hasCustomizedCategories = try container.decodeIfPresent(Bool.self, forKey: .hasCustomizedCategories) ?? hadSavedCategories
         self.resetTimeDisplayMode = (try? container.decodeIfPresent(ResetTimeDisplayMode.self, forKey: .resetTimeDisplayMode)) ?? .countdown
+        self.iCloudMirrorEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .iCloudMirrorEnabled)) ?? false
+        self.barkPushEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .barkPushEnabled)) ?? false
     }
 
     public var resolvedThemeColor: ThemeColor {

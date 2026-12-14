@@ -156,7 +156,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         self.snapshot = snapshot
         self.now = now
         self.layout = layout
-        self.isDemo = isDemo
+        self.isDemo = snapshot.isDemo || isDemo
         self.isAccentedMode = isAccentedMode
         self.systemColorSchemeOverride = systemColorSchemeOverride
         self.headerTrailingAccessory = headerTrailingAccessory()
@@ -424,7 +424,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                         barGradient: LinearGradient(colors: [energy.start, energy.end], startPoint: .leading, endPoint: .trailing),
                         energy: energy,
                         surface: surface,
-                        windowLabel: "5h",
+                        windowLabel: shortReading.customPeriod ?? "5h",
                         reading: shortReading,
                         language: language,
                         blockReason: shortBlock
@@ -437,7 +437,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                         barGradient: LinearGradient(colors: [energy.start.opacity(0.92), energy.end.opacity(0.90)], startPoint: .leading, endPoint: .trailing),
                         energy: energy,
                         surface: surface,
-                        windowLabel: category.longWindowID.longPeriodLabel(language),
+                        windowLabel: longReading.customPeriod ?? category.longWindowID.longPeriodLabel(language),
                         reading: longReading,
                         language: language,
                         blockReason: longBlock
@@ -459,8 +459,9 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let isLight = surface.isLightSurface
-        let pct = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
+        let pct = reading.percentageText
         let timing: String = {
+            if reading.isCached { return L10n.string(.staleReading, language: language) }
             if let blockReason {
                 return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
             }
@@ -476,7 +477,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                     language: language
                 )
             }
-            if reading.remainingPercentageInt == 100 {
+            if reading.remainingFraction == 1 {
                 return L10n.string(.fullQuota, language: language)
             }
             return L10n.string(.waitSync, language: language)
@@ -662,7 +663,8 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
     public static func syncText(for snapshot: QuotaSnapshot) -> String {
         let lang = snapshot.language.resolved()
-        return "\(L10n.string(.syncPrefix, language: lang)) \(widgetSyncTimeFormatter.string(from: snapshot.fetchedAt))"
+        guard let date = snapshot.lastSuccessfulSync else { return L10n.string(.waitSync, language: lang) }
+        return "\(L10n.string(.syncPrefix, language: lang)) \(widgetSyncTimeFormatter.string(from: date))"
     }
 }
 

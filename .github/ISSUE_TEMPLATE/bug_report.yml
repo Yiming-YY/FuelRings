@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting an issue! **Never paste OAuth tokens, Keychain secrets, `~/.codex/auth.json`, `~/.claude/.credentials.json`, or `~/.gemini/oauth_creds.json` contents.**
+        Thanks for reporting an issue! **Never paste OAuth tokens, Bark URLs, Keychain secrets, `~/.codex/auth.json`, `~/.claude/.credentials.json`, or `~/.gemini/oauth_creds.json` contents.**
   - type: dropdown
     id: provider
     attributes:
@@ -23,7 +23,7 @@ body:
     id: versions
     attributes:
       label: macOS & FuelRings Version
-      placeholder: e.g. macOS 15.3 / FuelRings v1.8.1 (23)
+      placeholder: e.g. macOS 15.3 / FuelRings v1.8.2 (24)
     validations:
       required: true
   - type: textarea

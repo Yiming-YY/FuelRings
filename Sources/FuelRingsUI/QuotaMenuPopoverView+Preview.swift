@@ -23,6 +23,7 @@ extension QuotaMenuPopoverView {
             readings: model.snapshot.readings,
             diagnostics: model.snapshot.diagnostics,
             fetchedAt: model.snapshot.fetchedAt,
+            isDemo: model.snapshot.isDemo,
             theme: model.settings.theme,
             backgroundMode: model.settings.backgroundMode,
             customColor: model.settings.customColor,
@@ -103,7 +104,7 @@ extension QuotaMenuPopoverView {
                         ForEach(activeEnabledCategories) { category in
                             let isChosen = (category == selectedCategory)
                             let accent = QuotaRingColorPalette.primaryColor(for: category, themeColor: model.settings.resolvedThemeColor)
-                            let shortPct = snap.reading(for: category.shortWindowID).remainingPercentageInt.map { "\($0)%" } ?? "--"
+                            let shortPct = snap.reading(for: category.shortWindowID).percentageText
                             Button {
                                 model.smallPreviewCategory = category
                             } label: {

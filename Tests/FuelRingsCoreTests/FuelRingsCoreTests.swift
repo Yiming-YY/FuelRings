@@ -314,6 +314,7 @@ final class FuelRingsCoreTests: XCTestCase {
             readings: baseSnapshot.readings,
             diagnostics: baseSnapshot.diagnostics,
             fetchedAt: baseDate.addingTimeInterval(20),
+            isDemo: true,
             codexExtras: baseSnapshot.codexExtras
         )
         XCTAssertFalse(slightlyLater.hasMeaningfulChange(comparedTo: baseSnapshot))
@@ -1706,5 +1707,189 @@ final class FuelRingsCoreTests: XCTestCase {
         XCTAssertEqual(idleCountdownSchedule.entries.count, 16)
         XCTAssertEqual(idleCountdownSchedule.entries.last?.date, baseNow.addingTimeInterval(15 * 60))
         XCTAssertEqual(idleCountdownSchedule.refreshAfter, baseNow.addingTimeInterval(15 * 60))
+    }
+
+    func testMobileSyncAndBarkSettingsPersistence() throws {
+        let defaults = WidgetSettings()
+        XCTAssertFalse(defaults.iCloudMirrorEnabled)
+        XCTAssertFalse(defaults.barkPushEnabled)
+        XCTAssertEqual(defaults.barkServerURL, "")
+
+        let custom = WidgetSettings(
+            iCloudMirrorEnabled: true,
+            barkPushEnabled: true,
+            barkServerURL: "https://api.day.app/testKey123"
+        )
+        let encoded = try JSONEncoder().encode(custom)
+        let decoded = try JSONDecoder().decode(WidgetSettings.self, from: encoded)
+        XCTAssertTrue(decoded.iCloudMirrorEnabled)
+        XCTAssertTrue(decoded.barkPushEnabled)
+        XCTAssertEqual(decoded.barkServerURL, "")
+        XCTAssertFalse(String(decoding: encoded, as: UTF8.self).contains("testKey123"))
+
+        let legacyData = Data(#"{"menuBarMode":"iconOnly"}"#.utf8)
+        let legacyDecoded = try JSONDecoder().decode(WidgetSettings.self, from: legacyData)
+        XCTAssertFalse(legacyDecoded.iCloudMirrorEnabled)
+        XCTAssertFalse(legacyDecoded.barkPushEnabled)
+        XCTAssertEqual(legacyDecoded.barkServerURL, "")
+    }
+
+    func testMobileSyncAndBarkLocalizations() {
+        let keys: [(L10n.Key, String, String, String)] = [
+            (.barkPushTitle, "手机推送 (Bark)", "Mobile Push (Bark)", "スマホ通知 (Bark)"),
+            (.barkTestButton, "测试", "Test", "テスト"),
+            (.barkTestSending, "发送中...", "Sending...", "送信中..."),
+            (.barkTestSuccess, "测试推送已发送", "Test push sent", "テスト通知を送信しました"),
+            (.iCloudMirrorTitle, "iCloud 同步（iOS 小组件）", "iCloud Sync (iOS Widget)", "iCloud 同期（iOS ウィジェット）"),
+            (.iCloudMirrorScriptableTarget, "目标: Scriptable iCloud", "Target: Scriptable iCloud", "同期先: Scriptable iCloud"),
+            (.iCloudMirrorDriveTarget, "目标: iCloud Drive / FuelRings", "Target: iCloud Drive / FuelRings", "同期先: iCloud Drive / FuelRings")
+        ]
+        for (key, zh, en, ja) in keys {
+            XCTAssertEqual(L10n.string(key, language: .zhHans), zh)
+            XCTAssertEqual(L10n.string(key, language: .en), en)
+            XCTAssertEqual(L10n.string(key, language: .ja), ja)
+        }
+    }
+
+    func testMobileMirrorSnapshotIsSanitizedAndAccurate() throws {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let snapshot = QuotaSnapshot(
+            readings: [
+                .claude5h: RingReading(id: .claude5h, remainingFraction: 1.0, resetAt: now.addingTimeInterval(3600), statusNote: "secret-note"),
+                .claude7d: RingReading(id: .claude7d, remainingFraction: 0.0, resetAt: now.addingTimeInterval(86_400)),
+                .codex5h: RingReading(id: .codex5h, remainingFraction: nil, isNotApplicable: true),
+                .codex7d: RingReading(id: .codex7d, remainingFraction: 0.42, resetAt: now.addingTimeInterval(2 * 86_400))
+            ],
+            diagnostics: [
+                ProviderStatus(providerName: "Antigravity", state: .error(message: "/Users/secret/path/agy failed"), updatedAt: now)
+            ],
+            fetchedAt: now,
+            theme: .custom,
+            backgroundMode: .custom,
+            customColor: ThemeColor(hue: 0.60, saturation: 0.40, brightness: 0.30),
+            visibleCategories: [.claude, .codex],
+            codexExtras: CodexExtras(planType: "team", isAllowed: false, limitReached: true),
+            language: .en,
+            resetTimeDisplayMode: .weekday
+        )
+
+        let mirror = MobileMirrorSnapshot(snapshot: snapshot, isDemo: false)
+        XCTAssertEqual(mirror.schemaVersion, 1)
+        XCTAssertEqual(mirror.backgroundMode, "custom")
+        XCTAssertEqual(mirror.language, "en")
+        XCTAssertEqual(mirror.resetTimeDisplayMode, "weekday")
+        XCTAssertEqual(mirror.customColorHex, ThemeColor(hue: 0.60, saturation: 0.40, brightness: 0.30).clampedForCardContrast().hexString)
+        XCTAssertEqual(mirror.providers.map(\.id), ["claude", "codex"])
+        XCTAssertEqual(mirror.providers[0].windows.map(\.blockReason), ["weeklyExhausted", nil])
+        XCTAssertEqual(mirror.providers[1].windows.count, 1)
+        XCTAssertEqual(mirror.providers[1].windows[0].remainingPercent, 42)
+        XCTAssertEqual(mirror.providers[1].windows[0].blockReason, "accountRestricted")
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let jsonString = String(data: try encoder.encode(mirror), encoding: .utf8) ?? ""
+        XCTAssertFalse(jsonString.contains("secret-note"))
+        XCTAssertFalse(jsonString.contains("/Users/secret"))
+        XCTAssertFalse(jsonString.contains("diagnostics"))
+        XCTAssertFalse(jsonString.contains("bark"))
+        XCTAssertFalse(jsonString.contains("agy"))
+    }
+
+    func testICloudMirrorTargetResolutionAndPublisherThrottling() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("FuelRings-ICloudTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+
+        // Neither directory present -> nil
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        XCTAssertNil(ICloudMirrorStore.resolveTarget(mobileDocumentsURL: root, fileManager: fm))
+
+        // Only com~apple~CloudDocs present -> .icloudDrive
+        let cloudDocs = root.appendingPathComponent(ICloudMirrorStore.icloudDriveContainerDirectoryName, isDirectory: true)
+        try fm.createDirectory(at: cloudDocs, withIntermediateDirectories: true)
+        let driveTarget = try XCTUnwrap(ICloudMirrorStore.resolveTarget(mobileDocumentsURL: root, fileManager: fm))
+        guard case .icloudDrive(let driveURL) = driveTarget else {
+            return XCTFail("Expected icloudDrive fallback target")
+        }
+        XCTAssertEqual(driveURL.lastPathComponent, "snapshot.json")
+        XCTAssertEqual(driveURL.deletingLastPathComponent().lastPathComponent, "FuelRings")
+
+        // Adding Scriptable/Documents switches priority to .scriptable
+        let scriptableDocs = root
+            .appendingPathComponent(ICloudMirrorStore.scriptableContainerDirectoryName, isDirectory: true)
+            .appendingPathComponent("Documents", isDirectory: true)
+        try fm.createDirectory(at: scriptableDocs, withIntermediateDirectories: true)
+        let scriptableTarget = try XCTUnwrap(ICloudMirrorStore.resolveTarget(mobileDocumentsURL: root, fileManager: fm))
+        guard case .scriptable(let scriptableURL) = scriptableTarget else {
+            return XCTFail("Expected scriptable priority target")
+        }
+        XCTAssertEqual(scriptableURL.lastPathComponent, "fuelrings_snapshot.json")
+
+        // Throttling & change detection
+        var publisher = ICloudMirrorPublisher()
+        let baseNow = Date(timeIntervalSince1970: 1_797_000_000)
+        let snap1 = QuotaSnapshot(
+            readings: [.claude5h: RingReading(id: .claude5h, remainingFraction: 0.80, resetAt: baseNow.addingTimeInterval(3600))],
+            diagnostics: [],
+            fetchedAt: baseNow,
+            visibleCategories: [.claude]
+        )
+
+        XCTAssertNotNil(try publisher.publishIfNeeded(snapshot: snap1, now: baseNow, mobileDocumentsURL: root, fileManager: fm))
+        XCTAssertTrue(fm.fileExists(atPath: scriptableURL.path))
+
+        // Unchanged within 300s -> skipped
+        let snap1Same = QuotaSnapshot(
+            readings: snap1.readings,
+            diagnostics: [],
+            fetchedAt: baseNow.addingTimeInterval(20),
+            visibleCategories: [.claude]
+        )
+        XCTAssertNil(try publisher.publishIfNeeded(snapshot: snap1Same, now: baseNow.addingTimeInterval(20), mobileDocumentsURL: root, fileManager: fm))
+
+        // Changed within 15s throttle -> skipped unless forced
+        let snap2Changed = QuotaSnapshot(
+            readings: [.claude5h: RingReading(id: .claude5h, remainingFraction: 0.50, resetAt: baseNow.addingTimeInterval(3600))],
+            diagnostics: [],
+            fetchedAt: baseNow.addingTimeInterval(10),
+            visibleCategories: [.claude]
+        )
+        XCTAssertNil(try publisher.publishIfNeeded(snapshot: snap2Changed, now: baseNow.addingTimeInterval(10), mobileDocumentsURL: root, fileManager: fm))
+
+        // Changed after 15s -> written
+        XCTAssertNotNil(try publisher.publishIfNeeded(snapshot: snap2Changed, now: baseNow.addingTimeInterval(16), mobileDocumentsURL: root, fileManager: fm))
+
+        // Unchanged after 300s -> heartbeat write
+        XCTAssertNotNil(try publisher.publishIfNeeded(snapshot: snap2Changed, now: baseNow.addingTimeInterval(320), mobileDocumentsURL: root, fileManager: fm))
+    }
+
+    func testBarkPushURLNormalizationAndRequestPayload() throws {
+        XCTAssertNil(BarkPushClient.normalizedEndpointURL(from: ""))
+        XCTAssertNil(BarkPushClient.normalizedEndpointURL(from: "   "))
+        XCTAssertNil(BarkPushClient.normalizedEndpointURL(from: "ftp://api.day.app/abc"))
+        XCTAssertNil(BarkPushClient.normalizedEndpointURL(from: "https://api.day.app"))
+        XCTAssertNil(BarkPushClient.normalizedEndpointURL(from: "https://api.day.app/"))
+        XCTAssertNil(BarkPushClient.normalizedEndpointURL(from: "not-a-url"))
+
+        let normalized = try XCTUnwrap(
+            BarkPushClient.normalizedEndpointURL(from: "  https://api.day.app/MySecretKey123///  ")
+        )
+        XCTAssertEqual(normalized.absoluteString, "https://api.day.app/MySecretKey123")
+
+        XCTAssertNil(BarkPushClient.normalizedEndpointURL(from: "http://192.168.1.10:8080/push/abc"))
+        XCTAssertNotNil(BarkPushClient.normalizedEndpointURL(from: "https://example.org/push/abc"))
+
+        let req = try BarkPushClient.makePushRequest(
+            endpointURL: normalized,
+            title: "AI 额度偏低",
+            body: "Claude 5h 仅剩 15%"
+        )
+        XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Content-Type"), "application/json; charset=utf-8")
+        let bodyData = try XCTUnwrap(req.httpBody)
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: bodyData) as? [String: String])
+        XCTAssertEqual(json["title"], "AI 额度偏低")
+        XCTAssertEqual(json["body"], "Claude 5h 仅剩 15%")
+        XCTAssertEqual(json["group"], "FuelRings")
     }
 }

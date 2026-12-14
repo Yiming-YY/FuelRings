@@ -144,7 +144,10 @@ public enum CodexQuotaParser {
         let secondary = rateLimit.secondary_window
 
         func makeReading(id: RingID, window: UsageResponsePayload.RateLimitWindow) -> RingReading {
-            let rawUsed = window.used_percent ?? 0.0
+            guard let rawUsed = window.used_percent else {
+                return RingReading(id: id, remainingFraction: nil, subtitleOverride: "无数据",
+                                   windowSeconds: window.limit_window_seconds)
+            }
             let clampedUsed = min(max(rawUsed, 0.0), 100.0)
             let remaining = (100.0 - clampedUsed) / 100.0
 
@@ -163,7 +166,8 @@ public enum CodexQuotaParser {
                 id: id,
                 remainingFraction: remaining,
                 resetAt: resetDate,
-                statusNote: "\(id.displayTitle)\(planSuffix) 剩余 \(pct)%"
+                statusNote: "\(id.category.displayName)\(planSuffix) 剩余 \(pct)%",
+                windowSeconds: window.limit_window_seconds
             )
         }
 
@@ -233,6 +237,7 @@ public struct CodexQuotaProvider: Sendable {
             return (unavailableReadings(subtitle: "读取失败", note: msg), status, nil)
         }
 
+        let scope = [credentials.accountId ?? "", credentials.accessToken].hashValue
         var request = URLRequest(url: Self.usageURL)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
@@ -246,7 +251,7 @@ public struct CodexQuotaProvider: Sendable {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                let status = ProviderStatus(providerName: "Codex", state: .error(message: "无效网络响应"), updatedAt: now)
+                let status = ProviderStatus(providerName: "Codex", state: .error(message: "无效网络响应"), updatedAt: now).scoped(to: scope)
                 return (unavailableReadings(subtitle: "网络异常", note: "无效网络响应"), status, nil)
             }
 
@@ -257,7 +262,7 @@ public struct CodexQuotaProvider: Sendable {
                 } else {
                     hint = "HTTP \(http.statusCode)"
                 }
-                let status = ProviderStatus(providerName: "Codex", state: .error(message: hint), updatedAt: now)
+                let status = ProviderStatus(providerName: "Codex", state: .error(message: hint), updatedAt: now).scoped(to: scope, invalid: http.statusCode == 401 || http.statusCode == 403)
                 let subtitle = (http.statusCode == 401 || http.statusCode == 403) ? "已过期" : "HTTP \(http.statusCode)"
                 return (unavailableReadings(subtitle: subtitle, note: hint), status, nil)
             }
@@ -291,10 +296,11 @@ public struct CodexQuotaProvider: Sendable {
             }
 
             let planLabel = parsed.planType.map { " (\($0))" } ?? ""
-            let status = ProviderStatus(providerName: "Codex", state: .ok(detail: "已同步\(planLabel)"), updatedAt: now)
+            let valid = result.values.contains { $0.remainingFraction != nil }
+            let status = ProviderStatus(providerName: "Codex", state: valid ? .ok(detail: "已同步\(planLabel)") : .error(message: "无数据"), updatedAt: now).scoped(to: scope)
             return (result, status, parsed.extras)
         } catch {
-            let status = ProviderStatus(providerName: "Codex", state: .error(message: error.localizedDescription), updatedAt: now)
+            let status = ProviderStatus(providerName: "Codex", state: .error(message: error.localizedDescription), updatedAt: now).scoped(to: scope)
             return (unavailableReadings(subtitle: "离线", note: error.localizedDescription), status, nil)
         }
     }

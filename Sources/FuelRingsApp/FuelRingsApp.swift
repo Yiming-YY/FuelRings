@@ -16,6 +16,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private let model: QuotaPopoverModel
 
     private var snapshotPublication = WidgetSnapshotPublication()
+    private var iCloudMirrorPublisher = ICloudMirrorPublisher()
     private var pendingForcedReload = false
     private var pendingManualWidgetSync = false
     private var refreshTimer: Timer?
@@ -31,6 +32,14 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
     override init() {
         var loadedSettings = settingsStore.load()
+        var barkLoadFailed = false
+        do {
+            loadedSettings.barkServerURL = try settingsStore.loadBarkEndpoint(
+                read: BarkKeychain.read, write: BarkKeychain.write
+            )
+        } catch {
+            barkLoadFailed = true
+        }
         if !loadedSettings.hasCustomizedCategories && !loadedSettings.demoMode {
             let detected = ProviderDiscovery.detectCategories(
                 agyPath: loadedSettings.agyPath,
@@ -41,7 +50,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                 loadedSettings.enabledCategories = detected
             }
         }
-        let rawInitialSnapshot = SharedSnapshotStore.load()
+        let rawInitialSnapshot = (loadedSettings.demoMode ? nil : SharedSnapshotStore.load(includeDemo: false)?.removingExpiredReadings(at: Date()))
             ?? (loadedSettings.demoMode
                 ? DemoData.snapshot(
                     theme: loadedSettings.theme,
@@ -76,11 +85,16 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             isRefreshing: false,
             launchAtLoginEnabled: loginEnabled,
             canToggleLaunchAtLogin: insideBundle,
-            resolvedAgyPath: resolvedAgy
+            resolvedAgyPath: resolvedAgy,
+            iCloudMirrorTarget: ICloudMirrorStore.resolveTarget()
         )
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
+        if barkLoadFailed {
+            model.barkTestMessage = L10n.string(.keychainError, language: loadedSettings.language.resolved())
+            model.barkTestSucceeded = false
+        }
         statusItem.isVisible = model.settings.showMenuBarIcon
         updateStatusItemAppearance()
         configurePopover()
@@ -138,6 +152,21 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             },
             onToggleFullRecoveryAlert: { [weak self] in
                 self?.toggleFullRecoveryAlert()
+            },
+            onToggleBarkPush: { [weak self] in
+                self?.toggleBarkPush()
+            },
+            onBarkURLChange: { [weak self] urlString in
+                self?.updateBarkURL(urlString)
+            },
+            onTestBarkPush: { [weak self] in
+                self?.testBarkPush()
+            },
+            onToggleICloudMirror: { [weak self] in
+                self?.toggleICloudMirror()
+            },
+            onOpenICloudMirrorFolder: { [weak self] in
+                self?.openICloudMirrorFolder()
             },
             onDismissDesktopGuide: { [weak self] in
                 self?.setDesktopGuideDismissed(true)
@@ -212,15 +241,14 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             matching: [.leftMouseDown, .rightMouseDown, .keyDown]
         ) { [weak self] event in
             let type = event.type
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            let keyCode = event.keyCode
+            let isEscape = PopoverEvent.isEscape(event)
             let eventWindowNumber = event.windowNumber
             let shouldConsume = MainActor.assumeIsolated {
                 guard let self, self.popover.isShown, NSApp.modalWindow == nil else {
                     return false
                 }
                 if type == .keyDown {
-                    if keyCode == 53 && modifiers.isEmpty {
+                    if isEscape {
                         self.popover.performClose(nil)
                         return true
                     }
@@ -353,8 +381,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             standaloneWindow?.orderOut(nil)
             refreshPanelState()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            NSApp.activate(ignoringOtherApps: true)
-            popover.contentViewController?.view.window?.makeKey()
+            // Let the foreground app keep keyboard focus until a field is clicked.
         }
     }
 
@@ -444,6 +471,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private func refreshPanelState() {
         refreshLaunchAtLoginState()
         model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
+        model.iCloudMirrorTarget = ICloudMirrorStore.resolveTarget()
     }
 
     func refreshNow(forceWidgetReload: Bool = false, fromWidgetTrigger: Bool = false) async {
@@ -458,6 +486,7 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         }
 
         model.isRefreshing = true
+        let manualTrigger = fromWidgetTrigger ? SharedSnapshotStore.readRefreshTriggerDate() : nil
         let sourceRevision = model.quotaSourceRevision
         model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
         let refreshed = await aggregator.refresh(settings: model.settings)
@@ -467,17 +496,14 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             if !wasCustomized && model.settings.hasCustomizedCategories {
                 settingsStore.save(model.settings)
             }
-            if fromWidgetTrigger {
-                SharedSnapshotStore.clearRefreshTrigger()
-                try? SharedSnapshotStore.writeManualSyncCompleted(now: Date())
-            } else if let completedAt = SharedSnapshotStore.readManualSyncCompletedDate(),
-                      Date().timeIntervalSince(completedAt) > 5 {
+            if !fromWidgetTrigger, let completedAt = SharedSnapshotStore.readManualSyncCompletedDate(),
+               Date().timeIntervalSince(completedAt) > 5 {
                 SharedSnapshotStore.clearManualSyncCompleted()
             }
             pushSnapshotAndReloadWidgets(
                 model.snapshot,
                 forceReload: forceWidgetReload,
-                preserveManualSyncStatus: fromWidgetTrigger
+                manualTrigger: manualTrigger
             )
             notificationManager.process(snapshot: model.snapshot, settings: model.settings)
         } else {
@@ -511,17 +537,34 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private func pushSnapshotAndReloadWidgets(
         _ snapshot: QuotaSnapshot,
         forceReload: Bool = true,
-        preserveManualSyncStatus: Bool = false
+        manualTrigger: Date? = nil
     ) {
-        if !preserveManualSyncStatus && forceReload {
+        if manualTrigger == nil && forceReload {
             SharedSnapshotStore.clearManualSyncCompleted()
         }
         do {
-            if try snapshotPublication.publish(snapshot, forceReload: forceReload) {
+            if try snapshotPublication.publish(snapshot, forceReload: forceReload, manualTrigger: manualTrigger) {
                 WidgetCenter.shared.reloadAllTimelines()
             }
         } catch {
             NSLog("FuelRings failed to save snapshot: %@", error.localizedDescription)
+        }
+        mirrorSnapshotToICloudIfEnabled(snapshot, force: forceReload)
+    }
+
+    private func mirrorSnapshotToICloudIfEnabled(_ snapshot: QuotaSnapshot, force: Bool) {
+        guard model.settings.iCloudMirrorEnabled, !model.settings.demoMode, !snapshot.isDemo else { return }
+        do {
+            let target = try iCloudMirrorPublisher.publishIfNeeded(
+                snapshot: snapshot,
+                isDemo: model.settings.demoMode,
+                force: force
+            )
+            if target != nil || model.iCloudMirrorTarget == nil {
+                model.iCloudMirrorTarget = ICloudMirrorStore.resolveTarget()
+            }
+        } catch {
+            NSLog("FuelRings failed to mirror iCloud snapshot: %@", error.localizedDescription)
         }
     }
 
@@ -666,6 +709,72 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         }
     }
 
+    private func toggleBarkPush() {
+        model.settings.barkPushEnabled.toggle()
+        settingsStore.save(model.settings)
+        model.barkTestMessage = nil
+        model.barkTestSucceeded = nil
+    }
+
+    private func updateBarkURL(_ urlString: String) {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard model.settings.barkServerURL != trimmed else { return }
+        do {
+            try BarkKeychain.write(trimmed)
+            settingsStore.discardMigratedBarkURL()
+        } catch {
+            model.barkTestMessage = L10n.string(.keychainError, language: model.settings.language.resolved())
+            model.barkTestSucceeded = false
+            return
+        }
+        model.settings.barkServerURL = trimmed
+        model.barkTestMessage = nil
+        model.barkTestSucceeded = nil
+    }
+
+    private func testBarkPush() {
+        guard !model.settings.demoMode, !model.barkTestInFlight else { return }
+        model.barkTestInFlight = true
+        model.barkTestMessage = nil
+        model.barkTestSucceeded = nil
+        let settingsSnapshot = model.settings
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await self.notificationManager.sendBarkTest(settings: settingsSnapshot)
+            self.model.barkTestInFlight = false
+            let lang = self.model.settings.language.resolved()
+            switch result {
+            case .success:
+                self.model.barkTestSucceeded = true
+                self.model.barkTestMessage = L10n.string(.barkTestSuccess, language: lang)
+            case .failure(let message):
+                self.model.barkTestSucceeded = false
+                self.model.barkTestMessage = message
+            }
+        }
+    }
+
+    private func toggleICloudMirror() {
+        model.settings.iCloudMirrorEnabled.toggle()
+        settingsStore.save(model.settings)
+        model.iCloudMirrorTarget = ICloudMirrorStore.resolveTarget()
+        if model.settings.iCloudMirrorEnabled {
+            mirrorSnapshotToICloudIfEnabled(model.snapshot, force: true)
+        } else {
+            iCloudMirrorPublisher.reset()
+        }
+    }
+
+    private func openICloudMirrorFolder() {
+        guard let target = ICloudMirrorStore.resolveTarget() else {
+            model.iCloudMirrorTarget = nil
+            return
+        }
+        model.iCloudMirrorTarget = target
+        try? FileManager.default.createDirectory(at: target.directoryURL, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(target.directoryURL)
+    }
+
     private func setDesktopGuideDismissed(_ dismissed: Bool) {
         model.settings.hasDismissedDesktopGuide = dismissed
         settingsStore.save(model.settings)
@@ -686,8 +795,17 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private func toggleDemoMode() {
         model.settings.demoMode.toggle()
         settingsStore.save(model.settings)
-        Task { @MainActor in
-            await refreshNow(forceWidgetReload: true)
+        let initial = model.settings.demoMode
+            ? DemoData.snapshot()
+            : SharedSnapshotStore.load(includeDemo: false)?.removingExpiredReadings(at: Date())
+                ?? QuotaSnapshot(readings: [:], diagnostics: [])
+        model.snapshot = initial.applyingDisplaySettings(model.settings)
+        pushSnapshotAndReloadWidgets(model.snapshot)
+        updateStatusItemAppearance()
+        if !model.settings.demoMode {
+            Task { @MainActor in
+                await refreshNow(forceWidgetReload: true)
+            }
         }
     }
 
@@ -837,6 +955,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingOpenURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installStandardEditMenu()
         let controller = HostSyncController()
         self.syncController = controller
         controller.start()
@@ -845,6 +964,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pendingOpenURLs.removeAll()
             application(NSApp, open: urls)
         }
+    }
+
+    private func installStandardEditMenu() {
+        guard NSApp.mainMenu == nil else { return }
+        let mainMenu = NSMenu()
+        let editContainerItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editContainerItem.submenu = editMenu
+        mainMenu.addItem(editContainerItem)
+        NSApp.mainMenu = mainMenu
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

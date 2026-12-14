@@ -213,6 +213,8 @@ public struct QuotaMenuPopoverView: View {
         if model.isRefreshing {
             return L10n.string(.refreshing, language: language)
         }
-        return "\(L10n.string(.lastSync, language: language)) \(Self.footerTimeFormatter.string(from: model.snapshot.fetchedAt))"
+        if model.snapshot.isDemo { return "DEMO" }
+        guard let date = model.snapshot.lastSuccessfulSync else { return L10n.string(.waitSync, language: language) }
+        return "\(L10n.string(.lastSync, language: language)) \(Self.footerTimeFormatter.string(from: date))"
     }
 }

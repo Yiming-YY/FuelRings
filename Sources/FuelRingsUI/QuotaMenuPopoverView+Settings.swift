@@ -257,6 +257,74 @@ extension QuotaMenuPopoverView {
                 }
             }
 
+            Divider().overlay(Color.white.opacity(0.08))
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.string(.barkPushTitle, language: language))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                    Text(L10n.string(.barkPushDesc, language: language))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.white.opacity(0.70))
+                }
+                Spacer()
+                PureCapsuleSwitch(isOn: model.settings.barkPushEnabled, isEnabled: true) {
+                    actions.onToggleBarkPush()
+                }
+            }
+
+            if model.settings.barkPushEnabled {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        SecureField(
+                            L10n.string(.barkURLPlaceholder, language: language),
+                            text: Binding(
+                                get: { model.settings.barkServerURL },
+                                set: { actions.onBarkURLChange($0) }
+                            )
+                        )
+                        .textFieldStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { NSApp.activate() })
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        )
+
+                        Button {
+                            actions.onTestBarkPush()
+                        } label: {
+                            Text(L10n.string(model.barkTestInFlight ? .barkTestSending : .barkTestButton, language: language))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.90))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.white.opacity(0.14), in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.barkTestInFlight || model.settings.demoMode)
+                        .opacity(model.barkTestInFlight ? 0.55 : 1.0)
+                    }
+
+                    if let status = model.barkTestMessage {
+                        Text(status)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(
+                                model.barkTestSucceeded == true
+                                    ? Color(red: 0.24, green: 0.88, blue: 0.62)
+                                    : Color(red: 1.0, green: 0.68, blue: 0.24)
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
             Text(L10n.string(.alertsFootnote, language: language))
                 .font(.system(size: 10.5))
                 .foregroundStyle(Color.white.opacity(0.70))
@@ -354,6 +422,55 @@ extension QuotaMenuPopoverView {
                 Spacer()
                 PureCapsuleSwitch(isOn: model.settings.demoMode, isEnabled: true) {
                     actions.onToggleDemo()
+                }
+            }
+
+            Divider().overlay(Color.white.opacity(0.08))
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.string(.iCloudMirrorTitle, language: language))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.90))
+                        Text(L10n.string(.iCloudMirrorDesc, language: language))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.white.opacity(0.70))
+                    }
+                    Spacer()
+                    PureCapsuleSwitch(
+                        isOn: model.settings.iCloudMirrorEnabled,
+                        isEnabled: model.iCloudMirrorTarget != nil || model.settings.iCloudMirrorEnabled
+                    ) {
+                        actions.onToggleICloudMirror()
+                    }
+                }
+
+                HStack {
+                    Text(iCloudTargetSummaryText(language: language))
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(
+                            model.iCloudMirrorTarget == nil
+                                ? Color(red: 1.0, green: 0.68, blue: 0.24)
+                                : Color.white.opacity(0.68)
+                        )
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    if model.iCloudMirrorTarget != nil {
+                        Button {
+                            actions.onOpenICloudMirrorFolder()
+                        } label: {
+                            Text(L10n.string(.openFolder, language: language))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.88))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4.5)
+                                .background(Color.white.opacity(0.12), in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
 
@@ -490,8 +607,8 @@ extension QuotaMenuPopoverView {
 
     private var appVersionBadgeText: String {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "1.8.1"
-        let build = info?["CFBundleVersion"] as? String ?? "23"
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.8.2"
+        let build = info?["CFBundleVersion"] as? String ?? "24"
         return "FuelRings v\(version) (\(build))"
     }
 
@@ -503,6 +620,17 @@ extension QuotaMenuPopoverView {
             return "\(L10n.string(.agyAutoDetected, language: language)) \(resolved)"
         }
         return L10n.string(.agyNotFound, language: language)
+    }
+
+    private func iCloudTargetSummaryText(language: ResolvedLanguage) -> String {
+        switch model.iCloudMirrorTarget {
+        case .scriptable:
+            return L10n.string(.iCloudMirrorScriptableTarget, language: language)
+        case .icloudDrive:
+            return L10n.string(.iCloudMirrorDriveTarget, language: language)
+        case nil:
+            return L10n.string(.iCloudMirrorUnavailable, language: language)
+        }
     }
 }
 

@@ -528,7 +528,7 @@ public struct ConcentricRingView: View {
 
                 if showShort {
                     legendRow(
-                        windowLabel: "5h",
+                        windowLabel: shortReading.customPeriod ?? "5h",
                         reading: shortReading,
                         pctColor: innerPercentageColor(energy: energy),
                         metrics: m,
@@ -538,7 +538,7 @@ public struct ConcentricRingView: View {
 
                 if showLong {
                     legendRow(
-                        windowLabel: category.longWindowID.longPeriodLabel(language),
+                        windowLabel: longReading.customPeriod ?? category.longWindowID.longPeriodLabel(language),
                         reading: longReading,
                         pctColor: outerPercentageColor(energy: energy),
                         metrics: m,
@@ -557,7 +557,7 @@ public struct ConcentricRingView: View {
         metrics m: Metrics,
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
-        let pct = reading.remainingPercentageInt.map { "\($0)%" } ?? "--"
+        let pct = reading.percentageText
         let timing = timingText(for: reading, blockReason: blockReason)
         let resolvedPctColor: Color = {
             if reading.remainingFraction == nil {
@@ -649,6 +649,7 @@ public struct ConcentricRingView: View {
     }
 
     private func timingText(for reading: RingReading, blockReason: QuotaWindowRestriction? = nil) -> String {
+        if reading.isCached { return L10n.string(.staleReading, language: language) }
         if let blockReason {
             return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
         }

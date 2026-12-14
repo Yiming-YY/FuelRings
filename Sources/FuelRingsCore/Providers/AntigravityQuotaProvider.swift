@@ -195,7 +195,7 @@ public enum AntigravityQuotaParser {
                     continue
                 }
 
-                let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) >= 0.995) ? "满额" : nil
+                let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) == 1) ? "满额" : nil
                 let pctText = fraction.map { "\(Int(($0 * 100.0).rounded()))%" } ?? "--"
                 let noteText = [bucket.description, bucket.note, bucket.message]
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -268,7 +268,7 @@ public enum AntigravityQuotaParser {
                     continue
                 }
 
-                let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) >= 0.995) ? "满额" : nil
+                let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) == 1) ? "满额" : nil
                 let pctText = fraction.map { "\(Int(($0 * 100.0).rounded()))%" } ?? "--"
                 let noteText = [bucket.description, bucket.note, bucket.message]
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -318,7 +318,7 @@ public enum AntigravityQuotaParser {
             if name.contains("gemini") {
                 if let current = minGemini {
                     if fraction < current.fraction {
-                        minGemini = (fraction, resetDate ?? current.resetAt)
+                        minGemini = (fraction, resetDate)
                     }
                 } else {
                     minGemini = (fraction, resetDate)
@@ -326,7 +326,7 @@ public enum AntigravityQuotaParser {
             } else if name.contains("claude") {
                 if let current = minClaude {
                     if fraction < current.fraction {
-                        minClaude = (fraction, resetDate ?? current.resetAt)
+                        minClaude = (fraction, resetDate)
                     }
                 } else {
                     minClaude = (fraction, resetDate)
@@ -340,8 +340,8 @@ public enum AntigravityQuotaParser {
                 id: .gemini5h,
                 remainingFraction: minGemini.fraction,
                 resetAt: minGemini.resetAt,
-                subtitleOverride: (minGemini.resetAt == nil && minGemini.fraction >= 0.995) ? "满额" : nil,
-                statusNote: "Gemini 5h (fetchAvailableModels 聚合)"
+                subtitleOverride: (minGemini.resetAt == nil && minGemini.fraction == 1) ? "满额" : nil,
+                statusNote: "Gemini (fetchAvailableModels 聚合)", windowSeconds: 0
             )
         }
         if let minClaude {
@@ -349,8 +349,8 @@ public enum AntigravityQuotaParser {
                 id: .claude5h,
                 remainingFraction: minClaude.fraction,
                 resetAt: minClaude.resetAt,
-                subtitleOverride: (minClaude.resetAt == nil && minClaude.fraction >= 0.995) ? "满额" : nil,
-                statusNote: "Claude 5h (fetchAvailableModels 聚合)"
+                subtitleOverride: (minClaude.resetAt == nil && minClaude.fraction == 1) ? "满额" : nil,
+                statusNote: "Claude (fetchAvailableModels 聚合)", windowSeconds: 0
             )
         }
         return result
@@ -379,7 +379,7 @@ public enum AntigravityQuotaParser {
             let fraction = entry.remaining ?? entry.remainingFraction
             let resetDate = parseISODate(entry.resetAt ?? entry.resetTime)
             guard fraction != nil || resetDate != nil else { return }
-            let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) >= 0.995) ? "满额" : nil
+            let subtitleOverride: String? = (resetDate == nil && (fraction ?? 0.0) == 1) ? "满额" : nil
             readings[id] = RingReading(
                 id: id,
                 remainingFraction: fraction,
@@ -503,7 +503,7 @@ public struct AntigravityQuotaProvider: Sendable {
                     return (filled, status)
                 }
             } catch {
-                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: "自定义 JSON 解析失败"), updatedAt: now)
+                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: "自定义 JSON 解析失败"), updatedAt: now).scoped(to: 0, invalid: true)
                 return (unavailableReadings(subtitle: "格式错误", note: error.localizedDescription), status)
             }
         }
@@ -536,12 +536,12 @@ public struct AntigravityQuotaProvider: Sendable {
                 let data = try Data(contentsOf: URL(fileURLWithPath: resolvedOAuthPath))
                 accessToken = try AntigravityQuotaParser.parseOAuthToken(data: data)
             } catch {
-                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: error.localizedDescription), updatedAt: now)
+                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: error.localizedDescription), updatedAt: now).scoped(to: 0, invalid: true)
                 return (unavailableReadings(subtitle: "读取失败", note: error.localizedDescription), status)
             }
         } else {
             if let agyFailureMessage {
-                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: agyFailureMessage), updatedAt: now)
+                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: agyFailureMessage), updatedAt: now).scoped(to: 0, invalid: true)
                 return (unavailableReadings(subtitle: "同步失败", note: agyFailureMessage), status)
             }
             let hint = "未检测到 agy 或 \(oauthPath)"
@@ -549,6 +549,7 @@ public struct AntigravityQuotaProvider: Sendable {
             return (unavailableReadings(subtitle: "未配置", note: hint), status)
         }
 
+        let scope = accessToken.hashValue
         var merged: [RingID: RingReading] = [:]
         var lastErrorMessage: String?
         var authExpired = false
@@ -585,75 +586,25 @@ public struct AntigravityQuotaProvider: Sendable {
 
         if !merged.isEmpty {
             let filled = fillMissingRings(merged, subtitle: "无数据", note: "接口未返回此窗口")
-            let status = ProviderStatus(providerName: "Antigravity", state: .ok(detail: "OAuth 已同步 (\(merged.count)/4)"), updatedAt: now)
+            let status = ProviderStatus(providerName: "Antigravity", state: .ok(detail: "OAuth 已同步 (\(merged.count)/4)"), updatedAt: now).scoped(to: scope)
             return (filled, status)
         }
 
         let errMsg = authExpired ? "OAuth Token 已过期，请重新登录" : (agyFailureMessage ?? lastErrorMessage ?? "无法获取额度")
         let subtitle = authExpired ? "已过期" : "离线"
-        let status = ProviderStatus(providerName: "Antigravity", state: .error(message: errMsg), updatedAt: now)
+        let status = ProviderStatus(providerName: "Antigravity", state: .error(message: errMsg), updatedAt: now).scoped(to: scope, invalid: authExpired)
         return (unavailableReadings(subtitle: subtitle, note: errMsg), status)
     }
 
     private func runAgyUsage(executablePath: String) async -> Result<Data, AntigravityQuotaParserError> {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: executablePath)
-                process.arguments = ["-p", "/usage", "--output-format", "json"]
-
-                var env = ProcessInfo.processInfo.environment
-                let home = NSHomeDirectory()
-                env["HOME"] = home
-                let binDir = URL(fileURLWithPath: executablePath).deletingLastPathComponent().path
-                let extraPaths = [
-                    binDir,
-                    "\(home)/.local/bin",
-                    "/opt/homebrew/bin",
-                    "/usr/local/bin",
-                    "/usr/bin",
-                    "/bin"
-                ]
-                let existingPath = env["PATH"] ?? ""
-                env["PATH"] = (extraPaths + (existingPath.isEmpty ? [] : [existingPath])).joined(separator: ":")
-                process.environment = env
-
-                let stdoutPipe = Pipe()
-                let stderrPipe = Pipe()
-                process.standardOutput = stdoutPipe
-                process.standardError = stderrPipe
-                process.standardInput = FileHandle.nullDevice
-
-                let timeoutWork = DispatchWorkItem {
-                    if process.isRunning {
-                        process.terminate()
-                    }
-                }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: timeoutWork)
-
-                do {
-                    try process.run()
-                } catch {
-                    timeoutWork.cancel()
-                    continuation.resume(returning: .failure(.agyCommandFailed(error.localizedDescription)))
-                    return
-                }
-
-                // Drain stdout & stderr before waitUntilExit to avoid pipe buffer deadlock.
-                let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-                let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                timeoutWork.cancel()
-
-                if process.terminationStatus != 0 {
-                    let errStr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let msg = (errStr?.isEmpty == false) ? errStr! : "退出码 \(process.terminationStatus)"
-                    continuation.resume(returning: .failure(.agyCommandFailed(msg)))
-                    return
-                }
-
-                continuation.resume(returning: .success(outData))
-            }
+        do {
+            return .success(try await ProviderCommand.output(
+                path: executablePath, arguments: ["-p", "/usage", "--output-format", "json"]
+            ))
+        } catch ProviderCommand.Failure.timeout {
+            return .failure(.agyCommandFailed("Timeout"))
+        } catch {
+            return .failure(.agyCommandFailed("CLI unavailable"))
         }
     }
 

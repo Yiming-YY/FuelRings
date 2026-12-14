@@ -110,7 +110,7 @@ struct Installation: Equatable {
         let library = home.appendingPathComponent("Library")
         let group = "Group Containers/" + groupID + "/"
         // Explicit allowlist. New files in an App Group never become purge targets automatically.
-        let sharedFiles = ["snapshot.json", "refresh.trigger", "manual_sync_completed.txt", "small_page.txt"]
+        let sharedFiles = ["snapshot.json", "demo_snapshot.json", "refresh.trigger", "manual_sync_completed.txt", "small_page.txt"]
         let files = sharedFiles.map { group + $0 } + ["HTTPStorages/\(bundleID).binarycookies"]
         let directories = [
             "Caches/\(bundleID)", "HTTPStorages/\(bundleID)",

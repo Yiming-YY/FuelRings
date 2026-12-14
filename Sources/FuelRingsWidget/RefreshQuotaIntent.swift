@@ -10,8 +10,7 @@ struct RefreshQuotaIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         let now = Date()
-        SharedSnapshotStore.clearManualSyncCompleted()
-        try? SharedSnapshotStore.writeRefreshTrigger(now: now)
+        try SharedSnapshotStore.writeRefreshTrigger(now: now)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }

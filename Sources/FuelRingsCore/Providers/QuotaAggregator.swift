@@ -11,8 +11,13 @@ public actor QuotaAggregator {
     private let fetchAntigravity: @Sendable (WidgetSettings, Date) async -> ProviderResult
     private let fetchClaudeCode: @Sendable (Bool, Date) async -> ProviderResult
     private let fetchCodex: @Sendable (String, Date) async -> CodexResult
-    private var lastKnownGoodReadings: [Source: [RingID: RingReading]] = [:]
-    private var lastKnownCodexExtras: CodexExtras?
+    private struct Cache {
+        let scope: Int
+        let date: Date
+        let readings: [RingID: RingReading]
+        let extras: CodexExtras?
+    }
+    private var cache: [Source: Cache] = [:]
 
     public init() {
         self.init(
@@ -56,7 +61,8 @@ public actor QuotaAggregator {
                 customColor: settings.customColor,
                 ringStyle: settings.ringStyle,
                 visibleCategories: effectiveCategories,
-                language: settings.language
+                language: settings.language,
+                resetTimeDisplayMode: settings.resetTimeDisplayMode
             )
         }
 
@@ -83,9 +89,7 @@ public actor QuotaAggregator {
         if settings.claudeDataSource == .auto && needClaude && !hasFreshAntigravityClaude {
             // Auto uses the file or environment token without prompting for Keychain access.
             let fallback = await fetchClaudeCode(false, startNow)
-            if fallback.readings.values.contains(where: { $0.remainingFraction != nil }) {
-                claudeResult = fallback
-            }
+            claudeResult = fallback
         }
 
         let fetchedNow = now ?? Date()
@@ -94,40 +98,32 @@ public actor QuotaAggregator {
 
         if let agResult {
             diagnostics.append(agResult.status)
-            for (id, reading) in agResult.readings {
-                if id.category == .claude && claudeResult != nil {
-                    continue
-                }
-                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: agResult.status, source: .antigravity)
-            }
+            let paths = [settings.agyPath, settings.antigravityOAuthPath, settings.antigravityCustomJSONPath]
+            let ag = resolve(.antigravity, agResult, paths: paths, now: fetchedNow)
+            mergedReadings = ag
         }
-
         if let claudeResult {
             diagnostics.append(claudeResult.status)
-            for (id, reading) in claudeResult.readings {
-                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: claudeResult.status, source: .claudeCode)
+            let direct = resolve(.claudeCode, claudeResult, paths: [], now: fetchedNow)
+            if needClaudeCodeDirect || direct.values.contains(where: { $0.remainingFraction != nil }) {
+                mergedReadings = mergedReadings.filter { $0.key.category != .claude }
+                mergedReadings.merge(direct) { _, current in current }
             }
         }
-
-        var resolvedExtras: CodexExtras? = lastKnownCodexExtras
+        var resolvedExtras: CodexExtras?
         if let codexResult {
             diagnostics.append(codexResult.status)
-            for (id, reading) in codexResult.readings {
-                mergedReadings[id] = resolveReading(id: id, candidate: reading, status: codexResult.status, source: .codex)
-            }
-            if let extras = codexResult.extras {
-                lastKnownCodexExtras = extras
-                resolvedExtras = extras
-            } else if case .error = codexResult.status.state {
-                resolvedExtras = lastKnownCodexExtras
-            } else {
-                resolvedExtras = nil
-            }
+            let codex = resolve(.codex, (codexResult.readings, codexResult.status),
+                                paths: [settings.codexAuthPath], now: fetchedNow, extras: codexResult.extras)
+            mergedReadings.merge(codex) { _, current in current }
+            resolvedExtras = codexResult.extras ?? cache[.codex]?.extras
         }
 
         return QuotaSnapshot(
             readings: mergedReadings,
-            diagnostics: diagnostics,
+            diagnostics: diagnostics.map {
+                ProviderStatus(providerName: $0.providerName, state: $0.state, updatedAt: $0.updatedAt)
+            },
             fetchedAt: fetchedNow,
             theme: settings.theme,
             backgroundMode: settings.backgroundMode,
@@ -140,32 +136,32 @@ public actor QuotaAggregator {
         )
     }
 
-    private func resolveReading(
-        id: RingID,
-        candidate: RingReading,
-        status: ProviderStatus,
-        source: Source
-    ) -> RingReading {
-        if candidate.isNotApplicable {
-            if case .ok = status.state {
-                lastKnownGoodReadings[source]?[id] = nil
+    private func resolve(_ source: Source, _ result: ProviderResult, paths: [String],
+                         now: Date, extras: CodexExtras? = nil) -> [RingID: RingReading] {
+        let status = result.status
+        var hasher = Hasher()
+        hasher.combine(paths)
+        hasher.combine(status.credentialScope)
+        let scope = hasher.finalize()
+        switch status.state {
+        case .ok:
+            cache[source] = Cache(scope: scope, date: now, readings: result.readings, extras: extras)
+        case .unconfigured:
+            cache[source] = nil
+        case .error:
+            guard !status.invalidCredentials, let last = cache[source], last.scope == scope,
+                  (0..<QuotaSnapshot.cacheLifetime).contains(now.timeIntervalSince(last.date)) else {
+                cache[source] = nil
+                return result.readings
             }
-            return candidate
+            var readings = result.readings
+            for (id, old) in last.readings where old.remainingFraction != nil {
+                guard readings[id]?.remainingFraction == nil, readings[id]?.isNotApplicable != true else { continue }
+                readings[id] = RingReading(id: id, remainingFraction: old.remainingFraction, resetAt: old.resetAt,
+                                           isCached: true, windowSeconds: old.windowSeconds, lastSuccessAt: last.date)
+            }
+            return readings
         }
-        if candidate.remainingFraction != nil {
-            lastKnownGoodReadings[source, default: [:]][id] = candidate
-            return candidate
-        }
-        if case .error = status.state, let cached = lastKnownGoodReadings[source]?[id] {
-            return RingReading(
-                id: cached.id,
-                remainingFraction: cached.remainingFraction,
-                resetAt: cached.resetAt,
-                subtitleOverride: cached.subtitleOverride,
-                statusNote: "缓存值（本次刷新失败: \(candidate.statusNote ?? "")）",
-                isCached: true
-            )
-        }
-        return candidate
+        return result.readings
     }
 }

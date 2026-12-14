@@ -1,6 +1,15 @@
+import AppKit
 import FuelRingsCore
 import Observation
 import SwiftUI
+
+public enum PopoverEvent {
+    public static func isEscape(_ event: NSEvent) -> Bool {
+        // AppKit raises an exception if keyCode is read on a mouse event.
+        event.type == .keyDown && event.keyCode == 53
+            && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+    }
+}
 
 public enum PopoverTab: String, CaseIterable, Sendable {
     case overview
@@ -58,6 +67,10 @@ public final class QuotaPopoverModel {
     public var previewSize: PopoverPreviewSize
     public var smallPreviewCategory: RingCategory?
     public var previewSystemColorScheme: ColorScheme?
+    public var iCloudMirrorTarget: ICloudMirrorTarget?
+    public var barkTestInFlight: Bool = false
+    public var barkTestMessage: String?
+    public var barkTestSucceeded: Bool?
 
     public init(
         selectedTab: PopoverTab = .overview,
@@ -69,7 +82,8 @@ public final class QuotaPopoverModel {
         resolvedAgyPath: String? = nil,
         previewSize: PopoverPreviewSize = .medium,
         smallPreviewCategory: RingCategory? = nil,
-        previewSystemColorScheme: ColorScheme? = nil
+        previewSystemColorScheme: ColorScheme? = nil,
+        iCloudMirrorTarget: ICloudMirrorTarget? = nil
     ) {
         self.selectedTab = selectedTab
         self.snapshot = snapshot
@@ -81,6 +95,7 @@ public final class QuotaPopoverModel {
         self.previewSize = previewSize
         self.smallPreviewCategory = smallPreviewCategory
         self.previewSystemColorScheme = previewSystemColorScheme
+        self.iCloudMirrorTarget = iCloudMirrorTarget
     }
 
     @discardableResult
@@ -115,6 +130,11 @@ public struct PopoverActions: Sendable {
     public var onToggleLowQuotaAlert: @MainActor () -> Void
     public var onLowQuotaThresholdChange: @MainActor (Int) -> Void
     public var onToggleFullRecoveryAlert: @MainActor () -> Void
+    public var onToggleBarkPush: @MainActor () -> Void
+    public var onBarkURLChange: @MainActor (String) -> Void
+    public var onTestBarkPush: @MainActor () -> Void
+    public var onToggleICloudMirror: @MainActor () -> Void
+    public var onOpenICloudMirrorFolder: @MainActor () -> Void
     public var onDismissDesktopGuide: @MainActor () -> Void
     public var onReopenDesktopGuide: @MainActor () -> Void
     public var onToggleDemo: @MainActor () -> Void
@@ -140,6 +160,11 @@ public struct PopoverActions: Sendable {
         onToggleLowQuotaAlert: @escaping @MainActor () -> Void = {},
         onLowQuotaThresholdChange: @escaping @MainActor (Int) -> Void = { _ in },
         onToggleFullRecoveryAlert: @escaping @MainActor () -> Void = {},
+        onToggleBarkPush: @escaping @MainActor () -> Void = {},
+        onBarkURLChange: @escaping @MainActor (String) -> Void = { _ in },
+        onTestBarkPush: @escaping @MainActor () -> Void = {},
+        onToggleICloudMirror: @escaping @MainActor () -> Void = {},
+        onOpenICloudMirrorFolder: @escaping @MainActor () -> Void = {},
         onDismissDesktopGuide: @escaping @MainActor () -> Void = {},
         onReopenDesktopGuide: @escaping @MainActor () -> Void = {},
         onToggleDemo: @escaping @MainActor () -> Void = {},
@@ -164,6 +189,11 @@ public struct PopoverActions: Sendable {
         self.onToggleLowQuotaAlert = onToggleLowQuotaAlert
         self.onLowQuotaThresholdChange = onLowQuotaThresholdChange
         self.onToggleFullRecoveryAlert = onToggleFullRecoveryAlert
+        self.onToggleBarkPush = onToggleBarkPush
+        self.onBarkURLChange = onBarkURLChange
+        self.onTestBarkPush = onTestBarkPush
+        self.onToggleICloudMirror = onToggleICloudMirror
+        self.onOpenICloudMirrorFolder = onOpenICloudMirrorFolder
         self.onDismissDesktopGuide = onDismissDesktopGuide
         self.onReopenDesktopGuide = onReopenDesktopGuide
         self.onToggleDemo = onToggleDemo

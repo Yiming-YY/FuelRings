@@ -100,7 +100,7 @@ public struct WidgetRingView: View {
                     .foregroundStyle(percentTextColor)
                     .lineLimit(1)
 
-                Text(reading.id.localizedTitle(language))
+                Text(reading.localizedTitle(language))
                     .font(.system(size: titleFontSize, weight: .medium))
                     .foregroundStyle(titleTextColor)
                     .lineLimit(1)
@@ -202,13 +202,11 @@ public struct WidgetRingView: View {
     }
 
     private var percentageText: String {
-        guard let pct = reading.remainingPercentageInt else {
-            return "--"
-        }
-        return "\(pct)%"
+        reading.percentageText
     }
 
     private var subtitleText: String {
+        if reading.isCached { return L10n.string(.staleReading, language: language) }
         if let blockReason {
             return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
         }

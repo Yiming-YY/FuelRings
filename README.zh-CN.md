@@ -20,10 +20,14 @@
 
 ## 主要功能
 
-- **Apple 健身圆环质感额度环**：原生 Small / Medium 桌面小组件，单厂商或多厂商自动适配，可切换独立环与同心双环（外圈 7 天周窗口，内圈 5 小时窗口）。仅周限的单窗口套餐会自动退化为单粗环，周限耗尽（0%）或账户受限时会自动灰化 5h 窗口防误导。
-- **自动 / 浅色 / 深色 / 自定义四种背景模式**：支持自动跟随 macOS 深浅色外观、苹果日历风格纯白卡片、经典深色卡片，以及圆环色盘与预设色调 DIY。
-- **菜单栏弹窗与独立控制窗口**：除了菜单栏弹窗外，点击桌面小组件本体或通过 Spotlight 搜索 `FuelRings` 均可直接拉起可拖动的独立控制窗口（小组件右上角刷新按钮保持原地静默刷新），也可在 **设置** 中隐藏菜单栏图标，适合刘海屏或图标较多的菜单栏。内置数据源诊断、精确到本地时刻的恢复时间、Codex 套餐与重置券数量、低额度与恢复通知，以及 **设置** 底部的 GitHub Issue 反馈入口。
-- **零配置自动发现与三语界面**：首次启动自动探测已配置的 AI 工具，界面支持跟随系统或手动切换简体中文、英语和日语。
+- **桌面小组件**　小号可固定一家服务商，中号可对比一到三家，支持独立环和同心环，同心环外圈显示较长周期，内圈显示较短周期。只有一个额度窗口的套餐会显示单环。
+- **菜单栏**　重置时间可显示为倒计时、星期或日期。Codex 有套餐和重置券信息时会一并显示。点击小组件主体或通过 Spotlight 打开独立窗口。
+- **外观与语言**　支持跟随系统、浅色、深色和自定义色轮。界面可跟随系统，也可选中文、英文或日文。
+- **提醒与手机同步**　可在 Mac 上开启低额度和满额恢复提醒。[iCloud 同步到 Scriptable 小组件和 Bark 手机推送](extras/ios-scriptable/README.md) 可以分别开启，默认都关闭。
+
+### 1.8.2 更新内容 · Build 24
+
+修复了菜单栏弹窗里按钮点不动的问题。打开面板查看额度时，应用不再主动抢走输入焦点。缺少用量数据时不再显示满额，剩余额度接近 0% 或 100% 时会显示 `<1%` 或 `>99%`。手动刷新小组件时，只有成功保存最新读数才会提示更新完成。
 
 <p align="center">
   <img src="docs/assets/widget-light-concentric.png" width="380" alt="浅色模式同心双环桌面小组件" />
@@ -36,18 +40,27 @@
 
 ## 从源码构建
 
-1. 在 macOS 14 或更新版本中安装 Xcode 16 或更新版本。
+1. 在 macOS 14 或更新版本上安装 Xcode 16 或更新版本，以及 Python 3。
 2. 在 **Xcode → Settings → Accounts** 中登录免费 Apple ID。打开 **Manage Certificates…**，按需新建 **Apple Development** 证书。
 3. 在仓库根目录运行以下命令。
 
 ```bash
 git clone https://github.com/Yiming-YY/FuelRings.git
 cd FuelRings
-./scripts/build_app.sh
-./scripts/install_app.sh
+./scripts/build_app.sh && ./scripts/install_app.sh
 ```
 
 构建脚本会识别本地 Apple Development 签名身份。安装脚本会校验签名、注册小组件并启动 FuelRings。右键桌面，选择 **编辑小组件**，搜索 **FuelRings**，添加中号 **AI 额度** 或小号 **AI 额度 · 单厂双环**。
+
+### 更新已有安装
+
+如果已经克隆仓库，请在项目根目录确认当前分支是 `main`，且没有未提交的修改。使用原来的 Apple Development 证书重新构建。如果之前用 `DEST_APP` 指定了安装位置，更新时也要指定同一路径。
+
+```bash
+git pull --ff-only && ./scripts/build_app.sh && ./scripts/install_app.sh
+```
+
+安装器会先检查主应用、小组件、签名证书和 App Group。即使使用同一个 Apple ID，换了证书也会暂停覆盖。注册或启动失败时，安装器会尝试恢复旧版。如果恢复失败，请保留终端显示的备份目录。
 
 ## 卸载 FuelRings
 
@@ -66,14 +79,16 @@ cd FuelRings
 | 卸载应用，保留设置和数据供重装 | `./scripts/uninstall_app.sh --apply` |
 | 同时清除当前用户的设置和已知数据 | `./scripts/uninstall_app.sh --apply --purge` |
 
-脚本校验应用和内嵌扩展，按路径请求注销小组件和应用，再将应用移到废纸篓。**`--purge` 会永久清除偏好设置**，并将缓存、HTTP 存储、窗口恢复状态、小组件容器和共享目录下的 `snapshot.json`、`refresh.trigger`、`manual_sync_completed.txt`、`small_page.txt` 移到废纸篓。使用相同标识的其他副本也会受影响。确认不再需要后，可在废纸篓中仅删除这些项目。加上 `--permanent` 和 `--apply` 会直接永久删除列出的文件，脚本不会自动切换到此方式。
+脚本校验应用和内嵌扩展，按路径请求注销小组件和应用，再将应用移到废纸篓。**`--purge` 会永久清除偏好设置**，并将缓存、HTTP 存储、窗口恢复状态、小组件容器和共享目录下的 `snapshot.json`、`demo_snapshot.json`、`refresh.trigger`、`manual_sync_completed.txt`、`small_page.txt` 移到废纸篓。使用相同标识的其他副本也会受影响。确认不再需要后，可在废纸篓中仅删除这些项目。加上 `--permanent` 和 `--apply` 会直接永久删除列出的文件，脚本不会自动切换到此方式。
 
 脚本保留共享目录中的其他文件、`~/.config/fuel-rings/`、第三方账号凭证、钥匙串、源码和构建副本。若自行配置了 `FUELRINGS_APP_GROUP_ID`，请单独核对该目录，避免误删共用数据。
+
+若要一并清理手机同步数据，请在卸载前清空设置里的 Bark 地址，并手动删除 iCloud Drive 中的额度快照。卸载脚本会保留钥匙串和 iCloud Drive 中的数据。
 
 **应用已删除，想清理残留？** 从原预览或 `~/Library/Group Containers/` 确认原来的 `团队ID.包名前缀.shared`。将示例值换成自己的标识，先预览，确认后在同一条命令末尾加 `--apply`。没有团队前缀的组可设 `DEVELOPMENT_TEAM=""`。只在确认没有其他副本仍使用这些数据时执行。
 
 ```bash
-DEVELOPMENT_TEAM=ABCDE12345 BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
+DEVELOPMENT_TEAM="<YOUR_TEAM_ID>" BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
 ```
 
 **核对结果。** 退出码 `0` 表示预览、已完成或目标不存在，请看输出。退出码 `1` 表示中途停止，按报错检查签名、路径和权限。退出码 `2` 表示有未确认的清理项。已完成的步骤不会回滚。再次运行预览，检查登录项和小组件库。若仍显示 FuelRings，检查 `dist/`、`.build/xcode/` 和 Xcode DerivedData 下的其他应用副本，只将确认不需要的副本移到废纸篓，然后注销并重新登录 macOS。
@@ -88,9 +103,15 @@ FuelRings 不收集遥测，也不使用代理服务器。额度请求直接发�
 | Claude Code | 读取 `CLAUDE_CODE_OAUTH_TOKEN` 或 `~/.claude/.credentials.json`。仅在显式选择 **Claude Code** 作为数据源时，才可能查询钥匙串条目 `Claude Code-credentials`。 | `api.anthropic.com/api/oauth/usage`（实验性 OAuth 接口）。 | [ClaudeCodeQuotaProvider.swift](Sources/FuelRingsCore/Providers/ClaudeCodeQuotaProvider.swift) |
 | OpenAI Codex | 读取 `~/.codex/auth.json` 或 `CODEX_AUTH_PATH` 指定的文件，有已登录账号 ID 时随请求发送。 | `chatgpt.com/backend-api/wham/usage`（内部接口）。 | [CodexQuotaProvider.swift](Sources/FuelRingsCore/Providers/CodexQuotaProvider.swift) |
 | 活动触发刷新 | 检查 Codex 历史和 SQLite 文件、Claude 凭证和项目、Antigravity CLI 会话和日志、Antigravity 桌面应用的 `DIPS-wal`。活动监控只读取修改时间等文件元数据。 | 无。 | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |
-| 应用和小组件 | 通过 macOS UserDefaults 保存设置，并在本地 App Group 共享 `snapshot.json` 和 `refresh.trigger`。 | 无。 | [SettingsStore.swift](Sources/FuelRingsCore/SettingsStore.swift)、[SharedSnapshotStore.swift](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
+| 应用和小组件 | 设置保存在 UserDefaults。真实额度和演示数据分文件保存在本地 App Group，小组件通过本地文件请求刷新。 | 无。 | [SettingsStore](Sources/FuelRingsCore/SettingsStore.swift) · [SharedSnapshotStore](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
+| iCloud Drive（可选） | 导出已启用厂商、额度窗口、百分比、时间、状态文案、语言和外观，不含厂商凭证、账号标识或 Bark 地址。 | 开启后通过 Apple iCloud Drive 同步。 | [ICloudMirrorStore](Sources/FuelRingsCore/ICloudMirrorStore.swift) · [Scriptable](extras/ios-scriptable/FuelRings.js) |
+| Bark（可选） | 推送地址保存在 Mac 钥匙串。旧地址迁移成功后，应用会清除偏好设置中的明文副本。 | 启用或测试时，将提醒标题、正文和分组发送到你指定的 HTTPS 地址。 | [BarkKeychain](Sources/FuelRingsApp/BarkKeychain.swift) · [BarkPushNotifier](Sources/FuelRingsCore/BarkPushNotifier.swift) |
 
 ## 常见故障排查
+
+**为什么显示「已过期」或 `--`？** 暂时断网时，最近一次有效读数最多保留 30 分钟。凭证变化、认证被拒或缓存超时后，应用会清除对应缓存。`--` 表示暂时没有可靠的读数。
+
+**点击小组件的刷新按钮后没变化？** 请保持 Mac 上的 FuelRings 正在运行。小组件右上角的按钮会请求主应用获取额度，实际显示时间由 macOS 调度。演示模式使用独立数据，不发送提醒，也不写入 iCloud。
 
 **桌面的小组件列表找不到 FuelRings？** 在仓库根目录运行签名构建和安装脚本，再打开 **编辑小组件**。主应用和内嵌扩展均由本机 Apple Development 证书签名。
 
@@ -106,6 +127,7 @@ FuelRings 不收集遥测，也不使用代理服务器。额度请求直接发�
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
+python3 -B -m unittest discover -s Tests
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang zh --bg light --ring-style concentric --snapshot /tmp/fuelrings-light.png
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang zh --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-zh.png
 ```

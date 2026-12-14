@@ -20,7 +20,7 @@ struct QuotaTimelineEntry: TimelineEntry {
     ) {
         self.date = date
         self.snapshot = snapshot
-        self.isDemo = isDemo
+        self.isDemo = snapshot.isDemo || isDemo
         self.selectedCategory = selectedCategory
         self.syncState = syncState
     }
@@ -42,7 +42,6 @@ private enum QuotaWidgetTimelineHelper {
 
     static func buildTimeline(
         snapshot loadedSnapshot: QuotaSnapshot?,
-        isDemo: Bool,
         provider: SmallWidgetProviderChoice? = nil,
         now: Date
     ) -> Timeline<QuotaTimelineEntry> {
@@ -58,11 +57,26 @@ private enum QuotaWidgetTimelineHelper {
             manualSyncCompletedAt: manualCompletedAt,
             now: now
         )
-        let entries = schedule.entries.map { spec in
+        // Expire cached values even when the host is asleep or a timeline reload is deferred.
+        var specs = schedule.entries
+        if !snapshot.isDemo {
+            for category in categories {
+                for id in snapshot.visibleWindowIDs(for: category) {
+                    let reading = snapshot.reading(for: id)
+                    guard reading.remainingFraction != nil else { continue }
+                    let expiry = (reading.lastSuccessAt ?? snapshot.fetchedAt)
+                        .addingTimeInterval(QuotaSnapshot.cacheLifetime)
+                    if expiry > now && !specs.contains(where: { $0.date == expiry }) {
+                        specs.append(WidgetTimelineEntrySpec(date: expiry, syncState: .idle))
+                    }
+                }
+            }
+        }
+        let entries = specs.sorted { $0.date < $1.date }.map { spec in
             QuotaTimelineEntry(
                 date: spec.date,
-                snapshot: snapshot,
-                isDemo: isDemo,
+                snapshot: snapshot.removingExpiredReadings(at: spec.date),
+                isDemo: snapshot.isDemo,
                 selectedCategory: category,
                 syncState: spec.syncState
             )
@@ -88,14 +102,14 @@ struct QuotaTimelineProvider: TimelineProvider {
             ))
             return
         }
-        let snapshot = SharedSnapshotStore.load() ?? DemoData.snapshot(now: now)
+        let snapshot = SharedSnapshotStore.load()?.removingExpiredReadings(at: now) ?? QuotaWidgetTimelineHelper.placeholderSnapshot(now: now)
         completion(QuotaTimelineEntry(date: now, snapshot: snapshot, isDemo: false, selectedCategory: .claude))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<QuotaTimelineEntry>) -> Void) {
         let now = Date()
         let snapshot = SharedSnapshotStore.load()
-        completion(QuotaWidgetTimelineHelper.buildTimeline(snapshot: snapshot, isDemo: false, now: now))
+        completion(QuotaWidgetTimelineHelper.buildTimeline(snapshot: snapshot, now: now))
     }
 }
 
@@ -116,7 +130,7 @@ struct SmallQuotaTimelineProvider: AppIntentTimelineProvider {
                 selectedCategory: configuration.provider.resolvedCategory(in: snapshot)
             )
         }
-        let snapshot = SharedSnapshotStore.load() ?? DemoData.snapshot(now: now)
+        let snapshot = SharedSnapshotStore.load()?.removingExpiredReadings(at: now) ?? QuotaWidgetTimelineHelper.placeholderSnapshot(now: now)
         return QuotaTimelineEntry(
             date: now,
             snapshot: snapshot,
@@ -130,7 +144,6 @@ struct SmallQuotaTimelineProvider: AppIntentTimelineProvider {
         let snapshot = SharedSnapshotStore.load()
         return QuotaWidgetTimelineHelper.buildTimeline(
             snapshot: snapshot,
-            isDemo: false,
             provider: configuration.provider,
             now: now
         )

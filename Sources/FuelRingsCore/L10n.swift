@@ -66,6 +66,7 @@ public enum L10n {
         case refreshTooltip
         case fullQuota
         case noData
+        case staleReading, keychainError
         case waitSync
         case shortWindow5h
         case longWindow7d
@@ -169,6 +170,20 @@ public enum L10n {
         case resetTimeCountdown
         case resetTimeWeekday
         case resetTimeDate
+        case barkPushTitle
+        case barkPushDesc
+        case barkURLPlaceholder
+        case barkTestButton
+        case barkTestSending
+        case barkTestSuccess
+        case barkTestInvalidURL
+        case barkTestTitle
+        case barkTestBody
+        case iCloudMirrorTitle
+        case iCloudMirrorDesc
+        case iCloudMirrorScriptableTarget
+        case iCloudMirrorDriveTarget
+        case iCloudMirrorUnavailable
     }
 
     private static func pick(_ zhHans: String, _ en: String, _ ja: String, for language: ResolvedLanguage) -> String {
@@ -196,6 +211,8 @@ public enum L10n {
         case .refreshTooltip: pair = ("立即同步最新额度", "Refresh quotas now", "今すぐクォータを同期")
         case .fullQuota: pair = ("满额", "Full", "満額")
         case .noData: pair = ("无数据", "No data", "データなし")
+        case .staleReading: pair = ("已过期", "Stale", "古いデータ")
+        case .keychainError: pair = ("无法访问钥匙串，请重试", "Keychain unavailable. Please retry.", "キーチェーンを確認してください")
         case .waitSync: pair = ("等待同步", "Pending", "同期待ち")
         case .shortWindow5h: pair = ("5h 窗口", "5h Window", "5時間枠")
         case .longWindow7d: pair = ("7天窗口", "Weekly Window", "週間枠")
@@ -383,6 +400,52 @@ public enum L10n {
         case .resetTimeCountdown: pair = ("倒计时", "Countdown", "カウントダウン")
         case .resetTimeWeekday: pair = ("星期", "Weekday", "曜日")
         case .resetTimeDate: pair = ("日期", "Date", "日付")
+        case .barkPushTitle: pair = ("手机推送 (Bark)", "Mobile Push (Bark)", "スマホ通知 (Bark)")
+        case .barkPushDesc: pair = (
+            "低额预警与满血恢复时同步推送到 iPhone",
+            "Forward low-quota and recovery alerts to iPhone",
+            "残量低下・回復アラートを iPhone に転送"
+        )
+        case .barkURLPlaceholder: pair = (
+            "https://api.day.app/你的Key",
+            "https://api.day.app/your-key",
+            "https://api.day.app/あなたのKey"
+        )
+        case .barkTestButton: pair = ("测试", "Test", "テスト")
+        case .barkTestSending: pair = ("发送中...", "Sending...", "送信中...")
+        case .barkTestSuccess: pair = ("测试推送已发送", "Test push sent", "テスト通知を送信しました")
+        case .barkTestInvalidURL: pair = (
+            "请输入有效的 Bark 链接（如 https://api.day.app/Key）",
+            "Enter a valid Bark URL (e.g. https://api.day.app/key)",
+            "有効な Bark URL を入力してください（例: https://api.day.app/key）"
+        )
+        case .barkTestTitle: pair = ("FuelRings 测试推送", "FuelRings Test Push", "FuelRings テスト通知")
+        case .barkTestBody: pair = (
+            "Bark 推送已连通，额度预警与满血恢复将同步到手机",
+            "Bark push is connected. Quota alerts will appear here.",
+            "Bark 通知が接続されました。クォータ通知がここに届きます。"
+        )
+        case .iCloudMirrorTitle: pair = ("iCloud 同步（iOS 小组件）", "iCloud Sync (iOS Widget)", "iCloud 同期（iOS ウィジェット）")
+        case .iCloudMirrorDesc: pair = (
+            "将脱敏后的额度快照同步至 iCloud 供 Scriptable 读取",
+            "Mirror sanitized quota snapshot to iCloud for Scriptable",
+            "認証情報を含まないクォータ情報を Scriptable 用に iCloud 同期"
+        )
+        case .iCloudMirrorScriptableTarget: pair = (
+            "目标: Scriptable iCloud",
+            "Target: Scriptable iCloud",
+            "同期先: Scriptable iCloud"
+        )
+        case .iCloudMirrorDriveTarget: pair = (
+            "目标: iCloud Drive / FuelRings",
+            "Target: iCloud Drive / FuelRings",
+            "同期先: iCloud Drive / FuelRings"
+        )
+        case .iCloudMirrorUnavailable: pair = (
+            "未检测到 iCloud Drive（请先登录 iCloud）",
+            "iCloud Drive not found (sign in to iCloud first)",
+            "iCloud Drive が見つかりません（iCloud にサインインしてください）"
+        )
         }
         return pick(pair.0, pair.1, pair.2, for: language)
     }

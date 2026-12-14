@@ -56,6 +56,14 @@ public enum ClaudeCodeQuotaParser {
         return token
     }
 
+    static func keychainToken(data: Data) -> String? {
+        if let token = try? parseCredentials(data: data) { return token }
+        // Older entries may contain a bare Anthropic OAuth token, never a whole JSON document.
+        guard let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              raw.wholeMatch(of: /sk-ant-oat[0-9]+-[A-Za-z0-9._~-]+/) != nil else { return nil }
+        return raw
+    }
+
     public static func parseUsageResponse(data: Data) throws -> [RingID: RingReading] {
         let decoded: UsagePayload
         do {
@@ -68,10 +76,13 @@ public enum ClaudeCodeQuotaParser {
 
         func makeReading(id: RingID, window: UsageWindow?) -> RingReading? {
             guard let window else { return nil }
-            let rawUsed = min(max(window.utilization ?? 0.0, 0.0), 100.0)
+            guard let utilization = window.utilization else {
+                return RingReading(id: id, remainingFraction: nil, subtitleOverride: "无数据")
+            }
+            let rawUsed = min(max(utilization, 0.0), 100.0)
             let remaining = (100.0 - rawUsed) / 100.0
             let resetDate = AntigravityQuotaParser.parseISODate(window.resets_at)
-            let subtitleOverride: String? = (resetDate == nil && remaining >= 0.995) ? "满额" : nil
+            let subtitleOverride: String? = (resetDate == nil && remaining == 1) ? "满额" : nil
             let pct = Int((remaining * 100.0).rounded())
             return RingReading(
                 id: id,
@@ -103,7 +114,7 @@ public struct ClaudeCodeQuotaProvider: Sendable {
         allowKeychain: Bool,
         now: Date = Date()
     ) async -> (readings: [RingID: RingReading], status: ProviderStatus) {
-        let resolvedToken = resolveToken(credentialsPath: credentialsPath, allowKeychain: allowKeychain)
+        let resolvedToken = await resolveToken(credentialsPath: credentialsPath, allowKeychain: allowKeychain)
         guard let token = resolvedToken else {
             let hint = allowKeychain
                 ? "未登录 Claude Code，请运行 claude login"
@@ -112,6 +123,7 @@ public struct ClaudeCodeQuotaProvider: Sendable {
             return (unavailableReadings(subtitle: "未配置", note: hint), status)
         }
 
+        let scope = token.hashValue
         var request = URLRequest(url: Self.usageURL)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
@@ -123,7 +135,7 @@ public struct ClaudeCodeQuotaProvider: Sendable {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                let status = ProviderStatus(providerName: "Claude Code", state: .error(message: "无效网络响应"), updatedAt: now)
+                let status = ProviderStatus(providerName: "Claude Code", state: .error(message: "无效网络响应"), updatedAt: now).scoped(to: scope)
                 return (unavailableReadings(subtitle: "网络异常", note: "无效网络响应"), status)
             }
 
@@ -135,7 +147,7 @@ public struct ClaudeCodeQuotaProvider: Sendable {
                     hint = "HTTP \(http.statusCode)"
                 }
                 let subtitle = (http.statusCode == 401 || http.statusCode == 403) ? "已过期" : "HTTP \(http.statusCode)"
-                let status = ProviderStatus(providerName: "Claude Code", state: .error(message: hint), updatedAt: now)
+                let status = ProviderStatus(providerName: "Claude Code", state: .error(message: hint), updatedAt: now).scoped(to: scope, invalid: http.statusCode == 401 || http.statusCode == 403)
                 return (unavailableReadings(subtitle: subtitle, note: hint), status)
             }
 
@@ -157,15 +169,16 @@ public struct ClaudeCodeQuotaProvider: Sendable {
                 isNotApplicable: hasAnyWindow
             )
 
-            let status = ProviderStatus(providerName: "Claude Code", state: .ok(detail: "已连接 (OAuth)"), updatedAt: now)
+            let valid = parsed.values.contains { $0.remainingFraction != nil }
+            let status = ProviderStatus(providerName: "Claude Code", state: valid ? .ok(detail: "已连接 (OAuth)") : .error(message: "无数据"), updatedAt: now).scoped(to: scope)
             return (result, status)
         } catch {
-            let status = ProviderStatus(providerName: "Claude Code", state: .error(message: error.localizedDescription), updatedAt: now)
+            let status = ProviderStatus(providerName: "Claude Code", state: .error(message: error.localizedDescription), updatedAt: now).scoped(to: scope)
             return (unavailableReadings(subtitle: "离线", note: error.localizedDescription), status)
         }
     }
 
-    private func resolveToken(credentialsPath: String, allowKeychain: Bool) -> String? {
+    private func resolveToken(credentialsPath: String, allowKeychain: Bool) async -> String? {
         if let envToken = ProcessInfo.processInfo.environment["CLAUDE_CODE_OAUTH_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !envToken.isEmpty {
             return envToken
@@ -180,31 +193,11 @@ public struct ClaudeCodeQuotaProvider: Sendable {
         guard allowKeychain else { return nil }
 
         // Only query macOS Keychain when user explicitly chooses Claude Code data source.
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
-
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = Pipe()
-
-        do {
-            try process.run()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
-            let rawData = stdout.fileHandleForReading.readDataToEndOfFile()
-            if let token = try? ClaudeCodeQuotaParser.parseCredentials(data: rawData) {
-                return token
-            }
-            if let rawString = String(data: rawData, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-               !rawString.isEmpty {
-                return rawString
-            }
-        } catch {
-            return nil
-        }
-        return nil
+        guard let data = try? await ProviderCommand.output(
+            path: "/usr/bin/security", arguments: ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
+            limit: 65_536
+        ) else { return nil }
+        return ClaudeCodeQuotaParser.keychainToken(data: data)
     }
 
     private func unavailableReadings(subtitle: String, note: String) -> [RingID: RingReading] {
