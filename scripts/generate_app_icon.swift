@@ -2,186 +2,66 @@
 import AppKit
 import Foundation
 
-// Renders a macOS Squircle AppIcon.icns featuring 3 concentric circular AI quota rings.
 let args = CommandLine.arguments
 let scriptURL = URL(fileURLWithPath: args[0]).resolvingSymlinksInPath()
 let rootURL = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 let icnsOutputURL = rootURL.appendingPathComponent("AppConfig/AppIcon.icns")
+let sourceURL = rootURL.appendingPathComponent("AppConfig/AppIcon.png")
+guard let artwork = NSBitmapImageRep(data: try Data(contentsOf: sourceURL))?.cgImage,
+      artwork.width == 1024, artwork.height == 1024 else {
+    fatalError("Expected a 1024 x 1024 master at AppConfig/AppIcon.png")
+}
 
 var previewPNGPath: String?
 if let idx = args.firstIndex(of: "--preview"), idx + 1 < args.count {
     previewPNGPath = args[idx + 1]
 }
 
+// Keep the flame and one open arc distinct at 16 and 32 pixels.
+func drawSmallIcon(in ctx: CGContext, size: CGFloat) {
+    ctx.scaleBy(x: size / 32, y: size / 32)
+    let tile = CGPath(roundedRect: CGRect(x: 3, y: 3, width: 26, height: 26),
+                      cornerWidth: 7, cornerHeight: 7, transform: nil)
+    ctx.addPath(tile)
+    ctx.setFillColor(NSColor(srgbRed: 0.94, green: 0.95, blue: 0.98, alpha: 1).cgColor)
+    ctx.fillPath()
+
+    let center = CGPoint(x: 16, y: 14)
+    ctx.move(to: CGPoint(x: 13, y: 24))
+    ctx.addCurve(to: CGPoint(x: 7, y: 14), control1: CGPoint(x: 13, y: 21), control2: CGPoint(x: 7, y: 21))
+    ctx.addArc(center: center, radius: 9, startAngle: .pi, endAngle: 2 * .pi, clockwise: false)
+    ctx.addCurve(to: CGPoint(x: 17, y: 28), control1: CGPoint(x: 25, y: 22), control2: CGPoint(x: 15, y: 22))
+    ctx.addCurve(to: CGPoint(x: 22, y: 14), control1: CGPoint(x: 11, y: 22), control2: CGPoint(x: 22, y: 22))
+    ctx.addArc(center: center, radius: 6, startAngle: 0, endAngle: -.pi, clockwise: true)
+    ctx.addCurve(to: CGPoint(x: 13, y: 24), control1: CGPoint(x: 10, y: 19), control2: CGPoint(x: 17, y: 20))
+    ctx.closePath()
+    ctx.saveGState()
+    ctx.clip()
+    let gradient = CGGradient(colorsSpace: ctx.colorSpace,
+                              colors: [NSColor(srgbRed: 0.91, green: 0.10, blue: 0.08, alpha: 1).cgColor,
+                                       NSColor(srgbRed: 1, green: 0.61, blue: 0.07, alpha: 1).cgColor] as CFArray,
+                              locations: [0, 1])!
+    ctx.drawLinearGradient(gradient, start: CGPoint(x: 16, y: 5), end: CGPoint(x: 16, y: 28), options: [])
+    ctx.restoreGState()
+
+    ctx.setLineWidth(2.6)
+    ctx.setLineCap(.round)
+    ctx.setStrokeColor(NSColor(srgbRed: 0.04, green: 0.48, blue: 0.96, alpha: 1).cgColor)
+    ctx.addArc(center: center, radius: 3.3, startAngle: .pi / 2, endAngle: -.pi, clockwise: true)
+    ctx.strokePath()
+}
+
 func renderIconImage(pixelSize: Int) -> NSBitmapImageRep {
-    let size = CGFloat(pixelSize)
-    let isSmall = pixelSize <= 32
-    let rep = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: pixelSize,
-        pixelsHigh: pixelSize,
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0
-    )!
-    rep.size = NSSize(width: size, height: size)
-
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    guard let ctx = NSGraphicsContext.current?.cgContext else {
-        fatalError("Unable to acquire CGContext")
-    }
-
-    ctx.clear(CGRect(x: 0, y: 0, width: size, height: size))
-
-    // macOS App Icon canvas margin (~9.5% inset for standard 1024px squircle proportion)
-    let inset = size * 0.095
-    let cardRect = CGRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2)
-    let cornerRadius = cardRect.width * 0.225
-
-    let squircle = CGPath(
-        roundedRect: cardRect,
-        cornerWidth: cornerRadius,
-        cornerHeight: cornerRadius,
-        transform: nil
-    )
-
-    if isSmall {
-        ctx.addPath(squircle)
-        ctx.setFillColor(NSColor(calibratedRed: 0.13, green: 0.16, blue: 0.25, alpha: 1).cgColor)
-        ctx.fillPath()
+    let ctx = CGContext(data: nil, width: pixelSize, height: pixelSize, bitsPerComponent: 8,
+                        bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    if pixelSize <= 32 {
+        drawSmallIcon(in: ctx, size: CGFloat(pixelSize))
     } else {
-        // Soft drop shadow
-        ctx.saveGState()
-        ctx.setShadow(
-            offset: CGSize(width: 0, height: -size * 0.018),
-            blur: size * 0.045,
-            color: NSColor.black.withAlphaComponent(0.38).cgColor
-        )
-        ctx.addPath(squircle)
-        ctx.setFillColor(NSColor(calibratedRed: 0.14, green: 0.16, blue: 0.24, alpha: 1.0).cgColor)
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        // Clip to squircle for internal gradients
-        ctx.saveGState()
-        ctx.addPath(squircle)
-        ctx.clip()
-
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bgColors = [
-            NSColor(calibratedRed: 0.11, green: 0.13, blue: 0.21, alpha: 1.0).cgColor,
-            NSColor(calibratedRed: 0.18, green: 0.22, blue: 0.34, alpha: 1.0).cgColor,
-            NSColor(calibratedRed: 0.26, green: 0.18, blue: 0.31, alpha: 1.0).cgColor
-        ] as CFArray
-        if let grad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 0.55, 1.0]) {
-            ctx.drawLinearGradient(
-                grad,
-                start: CGPoint(x: cardRect.minX, y: cardRect.minY),
-                end: CGPoint(x: cardRect.maxX, y: cardRect.maxY),
-                options: []
-            )
-        }
-
-        // Subtle upper-right ambient radial sheen
-        let glowColors = [
-            NSColor(calibratedRed: 0.42, green: 0.62, blue: 1.0, alpha: 0.20).cgColor,
-            NSColor.clear.cgColor
-        ] as CFArray
-        if let glow = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 1.0]) {
-            ctx.drawRadialGradient(
-                glow,
-                startCenter: CGPoint(x: cardRect.maxX * 0.85, y: cardRect.maxY * 0.85),
-                startRadius: 0,
-                endCenter: CGPoint(x: cardRect.maxX * 0.85, y: cardRect.maxY * 0.85),
-                endRadius: cardRect.width * 0.72,
-                options: []
-            )
-        }
-        ctx.restoreGState()
-
-        // Specular inner rim highlight
-        ctx.saveGState()
-        let rimRect = cardRect.insetBy(dx: max(0.75, size * 0.004), dy: max(0.75, size * 0.004))
-        let rimPath = CGPath(
-            roundedRect: rimRect,
-            cornerWidth: cornerRadius - size * 0.004,
-            cornerHeight: cornerRadius - size * 0.004,
-            transform: nil
-        )
-        ctx.addPath(rimPath)
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.22).cgColor)
-        ctx.setLineWidth(max(1.0, size * 0.007))
-        ctx.strokePath()
-        ctx.restoreGState()
+        ctx.interpolationQuality = .high
+        ctx.draw(artwork, in: CGRect(x: 0, y: 0, width: pixelSize, height: pixelSize))
     }
-
-    // At menu-sized resolutions, give two arcs enough space to read independently.
-    let center = CGPoint(x: size / 2.0, y: size / 2.0)
-    let strokeWidth = cardRect.width * (isSmall ? 0.13 : 0.088)
-    let standardRings: [(radiusRatio: CGFloat, fraction: CGFloat, color: NSColor)] = [
-        (0.355, 0.84, NSColor(calibratedRed: 0.96, green: 0.56, blue: 0.43, alpha: 1.0)), // Claude coral
-        (0.245, 0.72, NSColor(calibratedRed: 0.37, green: 0.60, blue: 1.00, alpha: 1.0)), // Gemini blue
-        (0.135, 0.62, NSColor(calibratedRed: 0.16, green: 0.87, blue: 0.63, alpha: 1.0))  // Codex emerald
-    ]
-
-    let ringSpecs = isSmall
-        ? [(radiusRatio: 0.335, fraction: 0.79, color: standardRings[0].color),
-           (radiusRatio: 0.145, fraction: 0.67, color: standardRings[1].color)]
-        : standardRings
-
-    for spec in ringSpecs {
-        let radius = cardRect.width * spec.radiusRatio
-
-        // Track ring
-        ctx.saveGState()
-        ctx.setLineWidth(strokeWidth)
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.13).cgColor)
-        ctx.addArc(center: center, radius: radius, startAngle: 0, endAngle: .pi * 2.0, clockwise: false)
-        ctx.strokePath()
-        ctx.restoreGState()
-
-        // Active arc starting from 12 o'clock clockwise
-        // CoreGraphics default y-up coordinates: 12 o'clock is +pi/2, clockwise decreases angle.
-        let startAngle = CGFloat.pi / 2.0
-        let endAngle = startAngle - (CGFloat.pi * 2.0 * spec.fraction)
-
-        ctx.saveGState()
-        ctx.setLineWidth(strokeWidth)
-        ctx.setLineCap(.round)
-        ctx.setStrokeColor(spec.color.cgColor)
-        if !isSmall {
-            ctx.setShadow(
-                offset: .zero,
-                blur: size * 0.015,
-                color: spec.color.withAlphaComponent(0.45).cgColor
-            )
-        }
-        ctx.addArc(center: center, radius: radius, startAngle: startAngle, endAngle: endAngle, clockwise: true)
-        ctx.strokePath()
-        ctx.restoreGState()
-    }
-
-    if !isSmall {
-        // Crisp central jewel dot
-        let dotRadius = cardRect.width * 0.042
-        ctx.saveGState()
-        ctx.setFillColor(NSColor.white.withAlphaComponent(0.95).cgColor)
-        ctx.fillEllipse(in: CGRect(
-            x: center.x - dotRadius,
-            y: center.y - dotRadius,
-            width: dotRadius * 2,
-            height: dotRadius * 2
-        ))
-        ctx.restoreGState()
-    }
-
-    NSGraphicsContext.restoreGraphicsState()
-    return rep
+    return NSBitmapImageRep(cgImage: ctx.makeImage()!)
 }
 
 let tempIconset = FileManager.default.temporaryDirectory
