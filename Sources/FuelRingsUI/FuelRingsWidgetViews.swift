@@ -214,7 +214,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         case .gridMedium:
             if categories.count == 1, let single = categories.first {
                 VStack(spacing: 8) {
-                    headerRow(compact: true, surface: surface, language: language)
+                    headerRow(surface: surface, language: language)
                     Spacer(minLength: 0)
                     singleConcentricRow(
                         category: single,
@@ -228,7 +228,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 .padding(.vertical, 11)
             } else {
                 VStack(spacing: 8) {
-                    headerRow(compact: true, surface: surface, language: language)
+                    headerRow(surface: surface, language: language)
                     HStack(spacing: categories.count == 2 ? 12 : 8) {
                         ForEach(categories) { category in
                             ConcentricRingView(
@@ -271,7 +271,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
             if activeCategories.count == 1, let single = activeCategories.first {
                 let visibleIDs = snapshot.visibleWindowIDs(for: single)
                 VStack(spacing: 10) {
-                    headerRow(compact: true, surface: surface, language: language)
+                    headerRow(surface: surface, language: language)
                     Spacer(minLength: 0)
                     HStack(spacing: 12) {
                         ForEach(visibleIDs) { id in
@@ -296,7 +296,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 let cellStyle: RingVisualStyle = activeCategories.count == 2 ? .gridMediumTwoColumn : .gridMedium
                 let columnSpacing: CGFloat = activeCategories.count == 2 ? 14 : 8
                 VStack(spacing: 10) {
-                    headerRow(compact: true, surface: surface, language: language)
+                    headerRow(surface: surface, language: language)
                     HStack(alignment: .center, spacing: columnSpacing) {
                         ForEach(activeCategories) { category in
                             let visibleIDs = snapshot.visibleWindowIDs(for: category)
@@ -574,7 +574,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         }
     }
 
-    private func headerRow(compact: Bool, surface: WidgetSurfaceAppearance, language: ResolvedLanguage) -> some View {
+    private func headerRow(surface: WidgetSurfaceAppearance, language: ResolvedLanguage) -> some View {
         let isLight = surface.isLightSurface
         let titleColor = isAccentedMode
             ? Color.primary.opacity(0.68)
@@ -587,9 +587,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
             : (isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.16))
 
         return HStack(spacing: 6) {
-            Text(L10n.string(.widgetTitle, language: language))
-                .font(.system(size: compact ? 10 : 12, weight: .semibold))
-                .fixedSize()
+            FuelRingsHeading(small: false)
                 .foregroundStyle(titleColor)
 
             if isDemo {
@@ -657,7 +655,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
 
             Spacer(minLength: 2)
 
-            headerTrailingAccessory
+            headerTrailingAccessory.fixedSize()
         }
     }
 

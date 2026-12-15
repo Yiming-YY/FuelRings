@@ -291,39 +291,6 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         }
     }
 
-    private static func makeMenuBarRingIcon(showWarningDot: Bool = false) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size, flipped: false) { rect in
-            let center = NSPoint(x: rect.midX, y: rect.midY)
-            NSColor.labelColor.setStroke()
-
-            let outer = NSBezierPath()
-            outer.lineWidth = 2.0
-            outer.lineCapStyle = .round
-            outer.appendArc(withCenter: center, radius: 6.7, startAngle: 90, endAngle: -195, clockwise: true)
-            outer.stroke()
-
-            let mid = NSBezierPath()
-            mid.lineWidth = 1.8
-            mid.lineCapStyle = .round
-            mid.appendArc(withCenter: center, radius: 4.1, startAngle: 90, endAngle: -135, clockwise: true)
-            mid.stroke()
-
-            NSColor.labelColor.setFill()
-            let dotRect = NSRect(x: center.x - 1.4, y: center.y - 1.4, width: 2.8, height: 2.8)
-            NSBezierPath(ovalIn: dotRect).fill()
-
-            if showWarningDot {
-                NSColor.systemOrange.setFill()
-                let warnRect = NSRect(x: rect.maxX - 5.2, y: rect.maxY - 5.2, width: 4.8, height: 4.8)
-                NSBezierPath(ovalIn: warnRect).fill()
-            }
-            return true
-        }
-        image.isTemplate = !showWarningDot
-        return image
-    }
-
     private func updateStatusItemAppearance() {
         guard let button = statusItem.button else { return }
         let lang = model.settings.language.resolved()
@@ -336,11 +303,11 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
         switch model.settings.menuBarMode {
         case .iconOnly:
-            button.image = Self.makeMenuBarRingIcon(showWarningDot: false)
+            button.image = FuelRingsMark.menuBarImage(showWarningDot: false)
             button.title = ""
         case .lowQuotaDot:
             let isLow = (lowestPct ?? 100) <= model.settings.lowQuotaThresholdPercent
-            button.image = Self.makeMenuBarRingIcon(showWarningDot: isLow)
+            button.image = FuelRingsMark.menuBarImage(showWarningDot: isLow)
             button.title = ""
         }
     }

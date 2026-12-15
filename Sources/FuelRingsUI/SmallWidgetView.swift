@@ -56,12 +56,8 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
 
         VStack(spacing: 4) {
             HStack(spacing: 4) {
-                Text(isDemo ? "AI" : L10n.string(.widgetTitle, language: lang))
-                    .font(.system(size: 9.5, weight: .semibold))
+                FuelRingsHeading(small: true)
                     .foregroundStyle(titleColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .layoutPriority(1)
 
                 if isDemo {
                     Text("DEMO")
@@ -75,7 +71,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
 
                 Spacer(minLength: 2)
 
-                headerTrailingAccessory
+                headerTrailingAccessory.fixedSize()
             }
 
             Spacer(minLength: 0)

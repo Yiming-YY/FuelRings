@@ -29,14 +29,32 @@
 
 Fixed clicks inside the menu bar panel and removed forced activation when you open it. Missing usage values no longer appear as 100%. Values such as `<1%` and `>99%` distinguish nearly empty or full windows from the exact limits. The widget confirms a manual refresh only after saving fresh readings.
 
+### Menu bar and widgets
+
 <p align="center">
-  <img src="docs/assets/widget-light-concentric.png" width="380" alt="Light mode widget with concentric energy rings" />
-  <img src="docs/assets/widget-grid.png" width="380" alt="Dark mode widget with individual energy rings" />
+  <img src="docs/assets/menu-bar.png" width="448" alt="Menu bar preview in light and dark modes with the optional orange low-quota dot" />
+</p>
+
+The same flame icon appears in the menu bar and on both Mac widgets. Turn on **Alert Dot** in Settings to show an orange dot when quota runs low. If space is tight, the widget hides the FuelRings name to keep the sync time and badges visible.
+
+<p align="center">
+  <img src="docs/assets/widget-concentric.png" width="377" alt="Medium widget comparing Claude, Gemini and Codex on a custom background" />
+  <img src="docs/assets/widget-small.png" width="203" alt="Small Claude widget with a compact icon and sync time" />
+</p>
+
+<details>
+<summary>More layouts and the color wheel</summary>
+
+<p align="center">
+  <img src="docs/assets/widget-light-concentric.png" width="366" alt="Light mode widget with concentric energy rings" />
+  <img src="docs/assets/widget-grid.png" width="366" alt="Dark mode widget with individual energy rings" />
 </p>
 <p align="center">
-  <img src="docs/assets/widget-single.png" width="380" alt="Single-provider Medium widget showing Codex reset credits" />
+  <img src="docs/assets/widget-single.png" width="366" alt="Single-provider Medium widget showing Codex reset credits" />
   <img src="docs/assets/palette-picker.png" width="300" alt="Style tab with ring layout, Auto/Light/Dark/Custom background modes, and color wheel" />
 </p>
+
+</details>
 
 ## Build from source
 

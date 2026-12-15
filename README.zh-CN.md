@@ -29,14 +29,32 @@
 
 修复了菜单栏弹窗里按钮点不动的问题。打开面板查看额度时，应用不再主动抢走输入焦点。缺少用量数据时不再显示满额，剩余额度接近 0% 或 100% 时会显示 `<1%` 或 `>99%`。手动刷新小组件时，只有成功保存最新读数才会提示更新完成。
 
+### 菜单栏与桌面小组件
+
 <p align="center">
-  <img src="docs/assets/widget-light-concentric.png" width="380" alt="浅色模式同心双环桌面小组件" />
-  <img src="docs/assets/widget-grid.png" width="380" alt="深色模式独立环桌面小组件" />
+  <img src="docs/assets/menu-bar.png" width="448" alt="浅色与深色菜单栏预览，右侧演示低额度橙点" />
+</p>
+
+菜单栏和两种尺寸的 Mac 小组件共用单色火焰图标。在设置里开启「低额橙点」，额度不足时图标右上角会出现橙点。小组件标题栏空间不够时会隐藏 FuelRings 字样，给同步时间和徽章留出位置。
+
+<p align="center">
+  <img src="docs/assets/widget-concentric-zh.png" width="377" alt="自定义背景下的中号组件，对比 Claude、Gemini 和 Codex" />
+  <img src="docs/assets/widget-small-zh.png" width="203" alt="小号 Claude 组件，紧凑标题保留图标和同步时间" />
+</p>
+
+<details>
+<summary>更多布局与自定义色轮</summary>
+
+<p align="center">
+  <img src="docs/assets/widget-light-concentric-zh.png" width="366" alt="浅色模式同心双环桌面小组件" />
+  <img src="docs/assets/widget-grid-zh.png" width="366" alt="深色模式独立环桌面小组件" />
 </p>
 <p align="center">
-  <img src="docs/assets/widget-single.png" width="380" alt="单厂商中号小组件与 Codex 重置券标识" />
-  <img src="docs/assets/palette-picker.png" width="300" alt="外观页支持圆环样式、背景模式切换与色盘自定义" />
+  <img src="docs/assets/widget-single-zh.png" width="366" alt="单厂商中号小组件与 Codex 重置券标识" />
+  <img src="docs/assets/palette-picker-zh.png" width="300" alt="外观页支持圆环样式、背景模式切换与色盘自定义" />
 </p>
+
+</details>
 
 ## 从源码构建
 

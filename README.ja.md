@@ -29,14 +29,32 @@
 
 メニューバーのパネル内でボタンをクリックできない問題を修正しました。パネルを開いてもアプリを強制的に前面に出しません。使用量が不明なときに 100% と表示せず、残量が 0% や 100% に近い場合は `<1%` や `>99%` と表示します。手動更新では最新の残量を保存してから完了を表示します。
 
+### メニューバーとデスクトップウィジェット
+
 <p align="center">
-  <img src="docs/assets/widget-light-concentric.png" width="380" alt="ライトモードの同心二重リングウィジェット" />
-  <img src="docs/assets/widget-grid.png" width="380" alt="ダークモードの個別リングウィジェット" />
+  <img src="docs/assets/menu-bar.png" width="448" alt="ライトとダークのメニューバー表示例。右側は残量低下を示すオレンジの点付き" />
+</p>
+
+メニューバーと大小の Mac ウィジェットには、共通のモノクロの炎アイコンが表示されます。設定で「警告ドット」をオンにすると、残量が少ないときにアイコンの右上にオレンジの点が付きます。表示幅が足りないときは FuelRings の文字を省き、同期時刻とバッジを優先します。
+
+<p align="center">
+  <img src="docs/assets/widget-concentric-ja.png" width="377" alt="カスタム背景で Claude、Gemini、Codex の残量を比較する中サイズウィジェット" />
+  <img src="docs/assets/widget-small-ja.png" width="203" alt="炎のアイコンと同期時刻を表示した Claude の小サイズウィジェット" />
+</p>
+
+<details>
+<summary>その他のレイアウトとカラーホイール</summary>
+
+<p align="center">
+  <img src="docs/assets/widget-light-concentric-ja.png" width="366" alt="ライトモードの同心二重リングウィジェット" />
+  <img src="docs/assets/widget-grid-ja.png" width="366" alt="ダークモードの個別リングウィジェット" />
 </p>
 <p align="center">
-  <img src="docs/assets/widget-single.png" width="380" alt="Codex リセット券を表示する単体 Medium ウィジェット" />
-  <img src="docs/assets/palette-picker.png" width="300" alt="リングスタイル、背景モード、カラーホイールを備えた外観タブ" />
+  <img src="docs/assets/widget-single-ja.png" width="366" alt="Codex リセット券を表示する単体 Medium ウィジェット" />
+  <img src="docs/assets/palette-picker-ja.png" width="300" alt="リングスタイル、背景モード、カラーホイールを備えた外観タブ" />
 </p>
+
+</details>
 
 ## ソースからのビルド
 
@@ -50,7 +68,7 @@ cd FuelRings
 ./scripts/build_app.sh && ./scripts/install_app.sh
 ```
 
-ビルドスクリプトがローカルの Apple Development 証明書を自動検出し、インストーラーが署名検証・ウィジェット拡張の登録・FuelRings の起動まで行います。デスクトップを右クリックして **ウィジェットを編集** を開き、**FuelRings** を検索して中サイズの **AI Quota** または小サイズの **AI Quota · Single Ring** を追加してください。
+ビルドスクリプトがローカルの Apple Development 証明書を自動検出し、インストーラーが署名検証・ウィジェット拡張の登録・FuelRings の起動まで行います。デスクトップを右クリックして **ウィジェットを編集** を開き、**FuelRings** を検索して中サイズの **AI クォータ** または小サイズの **AI クォータ · 二重リング** を追加してください。
 
 ### インストール済みの場合
 
