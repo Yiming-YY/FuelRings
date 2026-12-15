@@ -23,7 +23,7 @@ body:
     id: versions
     attributes:
       label: macOS & FuelRings Version
-      placeholder: e.g. macOS 15.3 / FuelRings v1.8.2 (24)
+      placeholder: e.g. macOS 15.3 / FuelRings v1.8.2 (25)
     validations:
       required: true
   - type: textarea

@@ -104,7 +104,9 @@ extension QuotaMenuPopoverView {
                         ForEach(activeEnabledCategories) { category in
                             let isChosen = (category == selectedCategory)
                             let accent = QuotaRingColorPalette.primaryColor(for: category, themeColor: model.settings.resolvedThemeColor)
-                            let shortPct = snap.reading(for: category.shortWindowID).percentageText
+                            let id = snap.visibleWindowIDs(for: category).first ?? category.shortWindowID
+                            let block = snap.windowBlockReason(for: id)
+                            let value = snap.reading(for: id).displayText(blockedBy: block, language: language)
                             Button {
                                 model.smallPreviewCategory = category
                             } label: {
@@ -114,10 +116,12 @@ extension QuotaMenuPopoverView {
                                         .font(.system(size: 11, weight: isChosen ? .semibold : .medium))
                                         .foregroundStyle(isChosen ? Color.white : Color.white.opacity(0.68))
                                     Spacer(minLength: 2)
-                                    Text(shortPct)
+                                    Text(value)
                                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                         .monospacedDigit()
-                                        .foregroundStyle(Color.white.opacity(isChosen ? 0.90 : 0.56))
+                                        .foregroundStyle(block == nil ? Color.white.opacity(isChosen ? 0.90 : 0.56) : Color(red: 1, green: 0.63, blue: 0.48))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 5)

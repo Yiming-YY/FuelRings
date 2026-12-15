@@ -95,10 +95,11 @@ public struct WidgetRingView: View {
 
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(percentageText)
-                    .font(.system(size: percentFontSize, weight: .bold, design: .rounded))
+                    .font(.system(size: blockReason == nil ? percentFontSize : 10.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(percentTextColor)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.72)
 
                 Text(reading.localizedTitle(language))
                     .font(.system(size: titleFontSize, weight: .medium))
@@ -126,7 +127,7 @@ public struct WidgetRingView: View {
             FuelRingArcView(
                 pathDiameter: ringSize - strokeWidth,
                 strokeWidth: strokeWidth,
-                fraction: reading.remainingFraction,
+                fraction: reading.displayFraction(blockedBy: blockReason),
                 colors: energy,
                 surface: surface,
                 isAccentedMode: isAccentedMode,
@@ -202,14 +203,12 @@ public struct WidgetRingView: View {
     }
 
     private var percentageText: String {
-        reading.percentageText
+        reading.displayText(blockedBy: blockReason, language: language)
     }
 
     private var subtitleText: String {
+        if blockReason != nil { return "" }
         if reading.isCached { return L10n.string(.staleReading, language: language) }
-        if let blockReason {
-            return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
-        }
         if let override = reading.subtitleOverride, !override.isEmpty {
             return L10n.localizedSubtitleOverride(override, language: language)
         }

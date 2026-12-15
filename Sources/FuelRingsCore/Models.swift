@@ -523,6 +523,16 @@ public struct RingReading: Equatable, Codable, Sendable {
         self.notApplicable = isNotApplicable ? true : nil
     }
 
+    /// Keep the provider's percentage intact for export, even when it cannot be used.
+    public func displayText(blockedBy reason: QuotaWindowRestriction?, language: ResolvedLanguage) -> String {
+        guard let reason else { return percentageText }
+        return L10n.string(reason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
+    }
+
+    public func displayFraction(blockedBy reason: QuotaWindowRestriction?) -> Double? {
+        reason == nil ? remainingFraction : nil
+    }
+
     public var percentageText: String {
         guard let fraction = remainingFraction, let percent = remainingPercentageInt else { return "--" }
         if fraction > 0 && fraction < 0.01 { return "<1%" }

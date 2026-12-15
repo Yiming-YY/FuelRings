@@ -426,11 +426,11 @@ public struct ConcentricRingView: View {
         switch layout {
         case .small:
             return Metrics(
-                outerPathDiameter: 61.0,
-                innerPathDiameter: 36.6,
-                strokeWidth: 9.0,
-                iconSize: 13.5,
-                ringSpacing: 4.0,
+                outerPathDiameter: 65.6,
+                innerPathDiameter: 39.6,
+                strokeWidth: 9.4,
+                iconSize: 14.4,
+                ringSpacing: 3.0,
                 titleFontSize: 11.5,
                 rowFontSize: 9.5
             )
@@ -447,11 +447,11 @@ public struct ConcentricRingView: View {
                 )
             }
             return Metrics(
-                outerPathDiameter: 56.6,
-                innerPathDiameter: 37.8,
-                strokeWidth: 6.4,
-                iconSize: 13.5,
-                ringSpacing: 3.5,
+                outerPathDiameter: 60.3,
+                innerPathDiameter: 40.4,
+                strokeWidth: 6.7,
+                iconSize: 14.2,
+                ringSpacing: 3.0,
                 titleFontSize: 11.0,
                 rowFontSize: 9.0
             )
@@ -477,7 +477,7 @@ public struct ConcentricRingView: View {
                     FuelRingArcView(
                         pathDiameter: singleDiameter,
                         strokeWidth: singleStroke,
-                        fraction: reading.remainingFraction,
+                        fraction: reading.displayFraction(blockedBy: blockReason),
                         colors: energy,
                         surface: surface,
                         isAccentedMode: isAccentedMode,
@@ -491,7 +491,7 @@ public struct ConcentricRingView: View {
                     FuelRingArcView(
                         pathDiameter: m.outerPathDiameter,
                         strokeWidth: m.strokeWidth,
-                        fraction: longReading.remainingFraction,
+                        fraction: longReading.displayFraction(blockedBy: longBlockReason),
                         colors: energy,
                         surface: surface,
                         isAccentedMode: isAccentedMode,
@@ -505,7 +505,7 @@ public struct ConcentricRingView: View {
                     FuelRingArcView(
                         pathDiameter: m.innerPathDiameter,
                         strokeWidth: m.strokeWidth,
-                        fraction: shortReading.remainingFraction,
+                        fraction: shortReading.displayFraction(blockedBy: shortBlockReason),
                         colors: energy,
                         surface: surface,
                         isAccentedMode: isAccentedMode,
@@ -557,7 +557,7 @@ public struct ConcentricRingView: View {
         metrics m: Metrics,
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
-        let pct = reading.percentageText
+        let pct = reading.displayText(blockedBy: blockReason, language: language)
         let timing = timingText(for: reading, blockReason: blockReason)
         let resolvedPctColor: Color = {
             if reading.remainingFraction == nil {
@@ -649,10 +649,8 @@ public struct ConcentricRingView: View {
     }
 
     private func timingText(for reading: RingReading, blockReason: QuotaWindowRestriction? = nil) -> String {
+        if blockReason != nil { return "" }
         if reading.isCached { return L10n.string(.staleReading, language: language) }
-        if let blockReason {
-            return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
-        }
         if let override = reading.subtitleOverride, !override.isEmpty {
             return L10n.localizedSubtitleOverride(override, language: language)
         }

@@ -3,6 +3,21 @@ import Foundation
 import XCTest
 
 final class FuelRingsCoreTests: XCTestCase {
+    func testBlockedWindowHidesProgressWithoutChangingTheReading() {
+        let short = RingReading(id: .gemini5h, remainingFraction: 1)
+        let week = RingReading(id: .geminiWeekly, remainingFraction: 0)
+        let snapshot = QuotaSnapshot(readings: [short.id: short, week.id: week], diagnostics: [])
+        let block = snapshot.windowBlockReason(for: short.id)
+        XCTAssertEqual(short.displayText(blockedBy: block, language: .zhHans), "周限已尽")
+        XCTAssertNil(short.displayFraction(blockedBy: block))
+        XCTAssertEqual(short.percentageText, "100%")
+        XCTAssertEqual(short.displayFraction(blockedBy: nil), 1)
+        XCTAssertEqual(short.displayText(blockedBy: nil, language: .zhHans), "100%")
+        XCTAssertEqual(week.displayText(blockedBy: snapshot.windowBlockReason(for: week.id), language: .zhHans), "0%")
+        XCTAssertEqual(short.displayText(blockedBy: .accountRestricted, language: .en), "Limited")
+        XCTAssertEqual(short.displayText(blockedBy: block, language: .ja), "週次上限")
+    }
+
     func testShowMenuBarIconDefaultsToTrue() {
         XCTAssertTrue(WidgetSettings().showMenuBarIcon)
     }

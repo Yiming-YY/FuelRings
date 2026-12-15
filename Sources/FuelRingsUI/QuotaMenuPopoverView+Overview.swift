@@ -497,14 +497,12 @@ extension QuotaMenuPopoverView {
         language: ResolvedLanguage,
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
-        let fraction = reading.remainingFraction ?? 0.0
-        let pctText = reading.percentageText
+        let fraction = reading.displayFraction(blockedBy: blockReason) ?? 0.0
+        let pctText = reading.displayText(blockedBy: blockReason, language: language)
         let isDimmed = (blockReason != nil)
         let relativeText: String = {
+            if blockReason != nil { return "" }
             if reading.isCached { return L10n.string(.staleReading, language: language) }
-            if let blockReason {
-                return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
-            }
             if let override = reading.subtitleOverride, !override.isEmpty {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }
@@ -517,6 +515,7 @@ extension QuotaMenuPopoverView {
             return L10n.string(.waitSync, language: language)
         }()
         let exactText: String = {
+            if blockReason != nil { return "" }
             if let resetAt = reading.resetAt {
                 return CountdownFormatter.formatPopoverResetLine(
                     resetAt: resetAt,
@@ -534,7 +533,9 @@ extension QuotaMenuPopoverView {
                 .foregroundStyle(Color.white.opacity(0.76))
 
             Text(pctText)
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .font(.system(size: isDimmed ? 16 : 22, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(
                     reading.remainingFraction == nil
@@ -651,14 +652,12 @@ extension QuotaMenuPopoverView {
         language: ResolvedLanguage,
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
-        let fraction = reading.remainingFraction ?? 0.0
-        let pctText = reading.percentageText
+        let fraction = reading.displayFraction(blockedBy: blockReason) ?? 0.0
+        let pctText = reading.displayText(blockedBy: blockReason, language: language)
         let isDimmed = (blockReason != nil)
         let resetText: String = {
+            if blockReason != nil { return "" }
             if reading.isCached { return L10n.string(.staleReading, language: language) }
-            if let blockReason {
-                return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
-            }
             if let override = reading.subtitleOverride, !override.isEmpty {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }

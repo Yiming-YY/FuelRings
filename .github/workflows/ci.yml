@@ -17,3 +17,5 @@ jobs:
       - run: swift test
       - name: Test installer with temporary app bundles
         run: python3 -B -m unittest discover -s Tests
+      - name: Test the iPhone widget with simulated Scriptable APIs
+        run: node --test Tests/ios_sync.test.js

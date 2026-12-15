@@ -227,7 +227,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
             } else {
-                VStack(spacing: 8) {
+                VStack(spacing: categories.count == 2 ? 8 : 5) {
                     headerRow(surface: surface, language: language)
                     HStack(spacing: categories.count == 2 ? 12 : 8) {
                         ForEach(categories) { category in
@@ -251,7 +251,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 11)
+                .padding(.vertical, categories.count == 2 ? 11 : 10)
             }
         }
     }
@@ -366,7 +366,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                     FuelRingArcView(
                         pathDiameter: 85.6 - singleStroke,
                         strokeWidth: singleStroke,
-                        fraction: reading.remainingFraction,
+                        fraction: reading.displayFraction(blockedBy: block),
                         colors: energy,
                         surface: surface,
                         isAccentedMode: isAccentedMode,
@@ -379,7 +379,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                     FuelRingArcView(
                         pathDiameter: 76.4,
                         strokeWidth: 9.2,
-                        fraction: longReading.remainingFraction,
+                        fraction: longReading.displayFraction(blockedBy: longBlock),
                         colors: energy,
                         surface: surface,
                         isAccentedMode: isAccentedMode,
@@ -392,7 +392,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                     FuelRingArcView(
                         pathDiameter: 50.4,
                         strokeWidth: 9.2,
-                        fraction: shortReading.remainingFraction,
+                        fraction: shortReading.displayFraction(blockedBy: shortBlock),
                         colors: energy,
                         surface: surface,
                         isAccentedMode: isAccentedMode,
@@ -459,12 +459,10 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
         blockReason: QuotaWindowRestriction? = nil
     ) -> some View {
         let isLight = surface.isLightSurface
-        let pct = reading.percentageText
+        let pct = reading.displayText(blockedBy: blockReason, language: language)
         let timing: String = {
+            if blockReason != nil { return "" }
             if reading.isCached { return L10n.string(.staleReading, language: language) }
-            if let blockReason {
-                return L10n.string(blockReason == .weeklyExhausted ? .weeklyExhausted : .accountRestricted, language: language)
-            }
             if let override = reading.subtitleOverride, !override.isEmpty {
                 return L10n.localizedSubtitleOverride(override, language: language)
             }
@@ -482,7 +480,7 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
             }
             return L10n.string(.waitSync, language: language)
         }()
-        let fraction = reading.remainingFraction ?? 0.0
+        let fraction = reading.displayFraction(blockedBy: blockReason) ?? 0.0
         let isDimmed = (blockReason != nil)
 
         return VStack(spacing: 3) {
@@ -496,7 +494,9 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
                     )
 
                 Text(pct)
-                    .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .font(.system(size: isDimmed ? 11.5 : 14.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(
                         reading.remainingFraction == nil

@@ -54,7 +54,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
             ? Color.primary.opacity(0.14)
             : (isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.16))
 
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             HStack(spacing: 4) {
                 FuelRingsHeading(small: true)
                     .foregroundStyle(titleColor)
@@ -94,7 +94,7 @@ public struct QuotaSmallWidgetCanvasView<HeaderAccessory: View>: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

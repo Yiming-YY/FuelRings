@@ -23,11 +23,12 @@
 - **デスクトップウィジェット**　小サイズでは表示するサービスを固定でき、中サイズでは最大 3 つを比較できます。中サイズでは個別リングと二重リングを切り替えられ、二重リングでは外側が長期、内側が短期の残量を示します。期間が 1 つだけのプランではリングも 1 本です。
 - **メニューバー**　リセット時刻はカウントダウン・曜日・日付から選べます。Codex のプランやリセット券も取得できれば表示します。ウィジェット本体または Spotlight から独立ウインドウを開けます。
 - **外観と言語**　自動・ライト・ダーク・カスタムカラーに対応。表示言語はシステム設定のほか、日本語・英語・簡体字中国語から選べます。
-- **通知と iPhone 連携**　残量低下や全回復を Mac で通知します。[iCloud 経由の Scriptable ウィジェットと Bark 通知](extras/ios-scriptable/README.md) は個別に有効化でき、初期設定では両方ともオフです。
+- **通知と iPhone 連携**　残量低下や全回復を Mac で通知します。[iCloud 経由の Scriptable ウィジェットと Bark 通知](extras/ios-scriptable/README.ja.md) は個別に有効化でき、初期設定では両方ともオフです。
 
-### 1.8.2 の変更点 · ビルド 24
+### 1.8.2 の変更点 · ビルド 25
 
-メニューバーのパネル内でボタンをクリックできない問題を修正しました。パネルを開いてもアプリを強制的に前面に出しません。使用量が不明なときに 100% と表示せず、残量が 0% や 100% に近い場合は `<1%` や `>99%` と表示します。手動更新では最新の残量を保存してから完了を表示します。
+- **Mac**　小サイズと 3 サービス表示の中サイズでリングを拡大しました。5 時間枠の残量が 100% でも、週次上限やアカウント制限がある場合は、選択リストとウィジェットに制限の理由を表示します。
+- **iPhone**　リングを拡大し、共通の炎アイコンを追加しました。ライトとダークの自動切り替え時も見やすくなりました。取得に失敗したサービスは前回の残量と時刻を表示し、各枠のリセット後は新しいデータを待ちます。
 
 ### メニューバーとデスクトップウィジェット
 
@@ -55,6 +56,10 @@
 </p>
 
 </details>
+
+## iPhone ウィジェット
+
+[設定とトラブルシューティング](extras/ios-scriptable/README.ja.md) · 小サイズで 1 サービス、中サイズで最大 3 サービスを表示します。**Mac アプリを更新しても iPhone のスクリプトは更新されません。** Scriptable で既存のスクリプトを開き、名前とウィジェットのパラメータを残したまま、新しい [FuelRings.js](extras/ios-scriptable/FuelRings.js) に書き換えてプレビューしてください。
 
 ## ソースからのビルド
 
@@ -101,7 +106,7 @@ git pull --ff-only && ./scripts/build_app.sh && ./scripts/install_app.sh
 
 共有フォルダ内のほかのファイル、`~/.config/fuel-rings/`、各サービスの認証情報、キーチェーン、ソース、ビルドしたコピーは残ります。`FUELRINGS_APP_GROUP_ID` を別途設定した場合は、そのグループの共有データを個別に確認してください。
 
-スマートフォン連携のデータも消す場合は、アンインストール前に設定で Bark の URL を消去し、iCloud Drive のスナップショットを手動で削除してください。アンインストーラーはキーチェーンや iCloud Drive のデータを削除しません。
+スマートフォン連携のデータも消す場合は、アンインストール前に設定で Bark の URL を消去し、iCloud Drive のスナップショットを手動で削除してください。アンインストーラーはキーチェーンや iCloud Drive のデータを削除しません。 端末のキャッシュは [iPhone ガイド](extras/ios-scriptable/README.ja.md) を参照して別途削除してください。
 
 **アプリを削除済みの場合**は、プレビューまたは `~/Library/Group Containers/` で元の `チームID.接頭辞.shared` を確認します。下の例を実際の識別子に置き換えてプレビューします。チーム ID がない場合は `DEVELOPMENT_TEAM=""` と指定します。ほかのコピーがデータを使っていないことを確認してから同じコマンドに `--apply` を追加します。
 
@@ -123,11 +128,14 @@ FuelRings にテレメトリや中継プロキシサーバーはありません�
 | アクティビティ連動更新 | Codex の履歴／SQLite ファイル、Claude の認証情報／プロジェクト、Antigravity CLI の会話ログ、Antigravity デスクトップアプリの `DIPS-wal` の更新時刻のみを監視します。 | なし。 | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |
 | アプリとウィジェット | 設定は UserDefaults に保存します。実データとデモデータは App Group 内の別ファイルに保存し、更新要求もローカルファイルで伝えます。 | なし。 | [SettingsStore](Sources/FuelRingsCore/SettingsStore.swift) · [SharedSnapshotStore](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
 | iCloud Drive（任意） | 対象サービス、期間、残量、時刻、状態の説明、言語、外観を出力します。認証情報、アカウント ID、Bark URL は含みません。 | 有効時のみ Apple iCloud Drive で同期。 | [ICloudMirrorStore](Sources/FuelRingsCore/ICloudMirrorStore.swift) · [Scriptable](extras/ios-scriptable/FuelRings.js) |
+| iPhone（Scriptable） | 前回の残量を `fuelrings_last_readings.json`、テーマを `fuelrings_ios_theme.json` に保存。 | 端末内のみ。 | [Scriptable](extras/ios-scriptable/FuelRings.js) |
 | Bark（任意） | 送信先は Mac のキーチェーンに保存します。移行成功後に設定内の旧 URL を消去します。 | 有効時とテスト時に、通知のタイトル・本文・グループを指定の HTTPS URL に送信します。 | [BarkKeychain](Sources/FuelRingsApp/BarkKeychain.swift) · [BarkPushNotifier](Sources/FuelRingsCore/BarkPushNotifier.swift) |
 
 ## よくある質問（FAQ）
 
-**「古いデータ」や `--` が表示されるのはなぜですか？** 一時的な通信障害では、最後に取得した値を最大 30 分間表示します。認証情報の変更、認証エラー、期限切れの場合は該当するキャッシュを破棄します。`--` は残量が不明な状態です。
+**Mac で「古いデータ」や `--` が表示されるのはなぜですか？** 一時的な通信障害では、最後に取得した値を最大 30 分間表示します。認証情報の変更、認証エラー、期限切れの場合は該当するキャッシュを破棄します。`--` は残量が不明な状態です。
+
+**iPhone の「時点」と「同期待ち」は何を示しますか？** 「時点」は以前に取得した時刻です。「同期待ち」の枠は Mac から新しい値が届くまで残量を表示しません。
 
 **ウィジェットを更新できません。** Mac で FuelRings を起動したままにしてください。右上のボタンでアプリに更新を依頼し、実際の表示時刻は macOS が決めます。デモモードでは専用データを使い、通知や iCloud への書き込みは行いません。
 
@@ -143,9 +151,12 @@ FuelRings にテレメトリや中継プロキシサーバーはありません�
 
 ## テストとオフラインプレビュー
 
+iPhone スクリプトのテストにのみ Node.js 20 以降を使用します。テストは模擬ファイルを使うため、アカウントは不要です。
+
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
 python3 -B -m unittest discover -s Tests
+node --test Tests/ios_sync.test.js
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang ja --bg light --ring-style concentric --snapshot /tmp/fuelrings-light.png
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang ja --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-ja.png
 ```

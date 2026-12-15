@@ -25,9 +25,10 @@
 - **Appearance.** Choose Auto, Light, Dark or a custom color. The interface follows macOS or uses English, Simplified Chinese or Japanese.
 - **Alerts and iPhone.** Enable low-quota and recovery notifications on your Mac. [Scriptable via iCloud Drive and HTTPS Bark alerts](extras/ios-scriptable/README.md) are independent and off by default.
 
-### What's new in 1.8.2 · Build 24
+### What's new in 1.8.2 · Build 25
 
-Fixed clicks inside the menu bar panel and removed forced activation when you open it. Missing usage values no longer appear as 100%. Values such as `<1%` and `>99%` distinguish nearly empty or full windows from the exact limits. The widget confirms a manual refresh only after saving fresh readings.
+- **Mac** · Larger rings in Small and three-provider Medium widgets. The picker and widgets now show weekly or account limits even if the five-hour balance still reads 100% at the source.
+- **iPhone** · Larger rings, a matching flame icon and clearer contrast when the system switches appearance. If a provider fails, the widget keeps its last known readings and shows their age. Each window waits for fresh data after its own reset.
 
 ### Menu bar and widgets
 
@@ -55,6 +56,10 @@ The same flame icon appears in the menu bar and on both Mac widgets. Turn on **A
 </p>
 
 </details>
+
+## iPhone widget
+
+[Set up or troubleshoot Scriptable](extras/ios-scriptable/README.md) to see one provider in a Small widget or up to three in Medium. **Upgrading?** Updating the Mac app alone leaves the iPhone script unchanged. Copy the new [FuelRings.js](extras/ios-scriptable/FuelRings.js) into your existing script and run a preview. Keep the name and widget parameters.
 
 ## Build from source
 
@@ -101,7 +106,7 @@ The script checks the app and embedded extension, requests widget and app unregi
 
 Other shared files, `~/.config/fuel-rings/`, provider credentials, Keychain items, source and build copies are preserved. If you set a separate `FUELRINGS_APP_GROUP_ID`, inspect that group separately before removing any shared data.
 
-To remove phone data too, clear the Bark URL in Settings before uninstalling and delete the exported snapshot from iCloud Drive. The uninstaller leaves Keychain and iCloud Drive alone.
+To remove phone data too, clear the Bark URL in Settings before uninstalling and delete the exported snapshot from iCloud Drive. The uninstaller leaves Keychain and iCloud Drive alone. [Remove cached readings on the iPhone](extras/ios-scriptable/README.md) separately.
 
 **Already removed the app?** Find the original `TEAMID.prefix.shared` in the preview or in `~/Library/Group Containers/`. Replace the example IDs and preview below. If the group has no team prefix, set `DEVELOPMENT_TEAM=""`. Append `--apply` to the same command only after checking that no other copy uses the data.
 
@@ -123,11 +128,14 @@ FuelRings has no telemetry or proxy server. Usage requests go directly to the pr
 | Activity refresh | Checks modification times for Codex history and SQLite files, Claude credentials and projects, Antigravity CLI conversations and logs, and the Antigravity desktop app's `DIPS-wal`. The watcher checks file metadata only. | None. | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |
 | App and widgets | UserDefaults stores settings. Real and Demo readings use separate App Group files. The widget requests refreshes through local files. | None. | [SettingsStore](Sources/FuelRingsCore/SettingsStore.swift) · [SharedSnapshotStore](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
 | iCloud Drive (optional) | Exports active providers, windows, percentages, timestamps, status text, language and appearance. Excludes provider credentials, account IDs and Bark URLs. | Apple iCloud Drive when enabled. | [ICloudMirrorStore](Sources/FuelRingsCore/ICloudMirrorStore.swift) · [Scriptable](extras/ios-scriptable/FuelRings.js) |
+| iPhone (Scriptable) | Last readings and theme in `fuelrings_last_readings.json` and `fuelrings_ios_theme.json`. | Local to the phone. | [Scriptable](extras/ios-scriptable/FuelRings.js) |
 | Bark (optional) | The Mac stores the endpoint in Keychain. An older saved address is removed from preferences after successful migration. | Alert title, body and group go to your HTTPS endpoint when enabled or tested. | [BarkKeychain](Sources/FuelRingsApp/BarkKeychain.swift) · [BarkPushNotifier](Sources/FuelRingsCore/BarkPushNotifier.swift) |
 
 ## Troubleshooting FAQ
 
-**Why do I see Stale or `--`?** A temporary failure can leave the last verified reading visible for up to 30 minutes. A changed credential, an authentication rejection or an expired reading clears that cached value. `--` means the value is unknown.
+**Why does my Mac show Stale or `--`?** A temporary failure can leave the last verified reading visible for up to 30 minutes. A changed credential, an authentication rejection or an expired reading clears that cached value. `--` means the value is unknown.
+
+**What does As of mean on iPhone?** The time marks an older reading. A window marked **Pending** needs a new Mac reading before showing a balance.
 
 **Why hasn’t the widget refreshed?** Keep FuelRings running on your Mac. The top-right button asks it to fetch readings. macOS schedules the actual widget update. Demo uses separate data and skips alerts and iCloud writes.
 
@@ -143,9 +151,12 @@ FuelRings has no telemetry or proxy server. Usage requests go directly to the pr
 
 ## Tests and offline preview
 
+Only the iPhone script tests require Node.js 20 or later. They use simulated files and need no account.
+
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
 python3 -B -m unittest discover -s Tests
+node --test Tests/ios_sync.test.js
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg light --ring-style concentric --snapshot /tmp/fuelrings-light.png
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-en.png
 ```

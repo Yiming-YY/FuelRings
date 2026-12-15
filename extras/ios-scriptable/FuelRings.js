@@ -5,9 +5,20 @@
 // Run directly inside Scriptable app to pick an independent iPhone background theme.
 
 const DEFAULT_THEME_HEX = "#2E3B4D";
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const STALE_MS = 30 * 60 * 1000;
+const UNKNOWN_RESET_MS = 24 * 60 * 60 * 1000;
 const SCRIPTABLE_FILE = "fuelrings_snapshot.json";
 const ICLOUD_DRIVE_FOLDER = "FuelRings";
 const ICLOUD_DRIVE_FILE = "snapshot.json";
+const IOS_CACHE_FILE = "fuelrings_last_readings.json";
+// Keep only display fields, even if a bookmarked file contains extra metadata.
+const CACHE_FIELDS = [
+  "schemaVersion", "fetchedAt", "language", "resetTimeDisplayMode", "backgroundMode",
+  "customColorHex", "customHue", "customSaturation", "customBrightness", "providers",
+  "id", "name", "windows", "kind", "label", "percentageText", "remainingPercent",
+  "lastSuccessAt", "resetAt", "blockReason", "cached",
+];
 const IOS_THEME_FILE = "fuelrings_ios_theme.json";
 
 const IOS_THEME_PRESETS = [
@@ -21,14 +32,14 @@ const IOS_THEME_PRESETS = [
 
 const STRINGS = {
   "zh-Hans": {
-    title: "AI 额度",
     sync: "同步",
-    stale: "较久未同步",
+    asOf: "截至",
+    yesterday: "昨天",
     soon: "即将重置",
     weeklyExhausted: "周限已尽",
     accountRestricted: "已受限",
     full: "满额",
-    waitSync: "等待同步",
+    waitSync: "待同步",
     noData: "无数据",
     missingTitle: "未找到 FuelRings 数据",
     missingBody: "请在 Mac 端开启「设置 → iCloud 同步」，并等待 iCloud 完成首次同步。",
@@ -64,9 +75,9 @@ const STRINGS = {
     },
   },
   en: {
-    title: "AI Quota",
     sync: "Sync",
-    stale: "Stale",
+    asOf: "As of",
+    yesterday: "Yesterday",
     soon: "Soon",
     weeklyExhausted: "Weekly 0%",
     accountRestricted: "Limited",
@@ -107,9 +118,9 @@ const STRINGS = {
     },
   },
   ja: {
-    title: "AI クォータ",
     sync: "同期",
-    stale: "古いデータ",
+    asOf: "時点",
+    yesterday: "昨日",
     soon: "まもなく",
     weeklyExhausted: "週次上限",
     accountRestricted: "制限中",
@@ -280,7 +291,81 @@ function rgbColor(rgb, alpha = 1) {
   return new Color(rgbToHex(rgb[0], rgb[1], rgb[2]), alpha);
 }
 
-async function loadSnapshot() {
+function validSnapshot(data) {
+  return data && !data.isDemo && (data.schemaVersion == null || data.schemaVersion === 1) &&
+    Number.isFinite(Date.parse(data.fetchedAt)) && Array.isArray(data.providers) &&
+    data.providers.length > 0 && data.providers.every(p => p && typeof p.id === "string" &&
+      Array.isArray(p.windows) && p.windows.every(win => win && ["short", "long"].includes(win.kind)));
+}
+
+function readPhoneCache() {
+  try {
+    const fm = FileManager.local();
+    const path = fm.joinPath(fm.documentsDirectory(), IOS_CACHE_FILE);
+    const saved = fm.fileExists(path) && JSON.parse(fm.readString(path));
+    if (validSnapshot(saved)) return saved;
+  } catch (_) {
+    // iCloud may still be available when local storage is unavailable.
+  }
+  return null;
+}
+
+// Respect the Mac's current provider/window selection. Never advance a failed
+// reading's clock just because another provider exported a newer snapshot.
+function mergeReadings(snapshot, previous) {
+  const providers = snapshot.providers.map(provider => {
+    const prior = previous?.providers.find(p => p.id === provider.id);
+    const windows = provider.windows.map(win => {
+      const old = prior?.windows.find(item => item.kind === win.kind && item.id === win.id);
+      const success = Number.isFinite(win.remainingPercent);
+      const stamp = Number.isFinite(Date.parse(win.lastSuccessAt)) ? win.lastSuccessAt : snapshot.fetchedAt;
+      if (Number.isFinite(old?.remainingPercent) && win.blockReason !== "accountRestricted" &&
+          (!success || Date.parse(old.lastSuccessAt) > Date.parse(stamp))) {
+        return { ...old, label: win.label || old.label, cached: true,
+          blockReason: win.blockReason || old.blockReason };
+      }
+      return { ...win, lastSuccessAt: success ? stamp : null,
+        cached: success && Date.parse(stamp) < Date.parse(snapshot.fetchedAt) };
+    });
+    const long = windows.find(win => win.kind === "long");
+    const short = windows.find(win => win.kind === "short");
+    if (short && long?.cached && long.remainingPercent === 0 &&
+        prior?.windows.some(win => win.kind === "short" && win.blockReason === "weeklyExhausted")) {
+      short.blockReason = "weeklyExhausted";
+    }
+    return { ...provider, windows };
+  });
+  return { ...snapshot, providers };
+}
+
+async function loadSnapshot({ menuOnly = false, previous = null } = {}) {
+  const saved = readPhoneCache();
+  const fallback = !previous || (saved && Date.parse(saved.fetchedAt) > Date.parse(previous.fetchedAt))
+    ? saved : previous;
+  let cloud;
+  try {
+    cloud = await readCloudSnapshot(menuOnly);
+  } catch (_) {
+    // FileManager.iCloud() itself may be unavailable.
+  }
+  if (!cloud || (fallback && Date.parse(cloud.fetchedAt) < Date.parse(fallback.fetchedAt))) {
+    return fallback && { ...fallback, fromCache: true };
+  }
+  const snapshot = mergeReadings(cloud, fallback);
+  if (!menuOnly) {
+    try {
+      const fm = FileManager.local();
+      const path = fm.joinPath(fm.documentsDirectory(), IOS_CACHE_FILE);
+      const data = JSON.stringify(snapshot, CACHE_FIELDS);
+      if (data !== JSON.stringify(saved, CACHE_FIELDS)) fm.writeString(path, data);
+    } catch (_) {
+      // A cache error must not prevent a live reading from rendering.
+    }
+  }
+  return snapshot;
+}
+
+async function readCloudSnapshot(menuOnly) {
   const fm = FileManager.iCloud();
   const docsDir = fm.documentsDirectory();
   const candidates = [
@@ -288,38 +373,67 @@ async function loadSnapshot() {
     fm.joinPath(fm.joinPath(docsDir, ICLOUD_DRIVE_FOLDER), ICLOUD_DRIVE_FILE),
   ];
 
-  if (fm.bookmarkExists("FuelRings")) {
-    const bookmarked = fm.bookmarkedPath("FuelRings");
-    if (bookmarked.endsWith(".json")) {
-      candidates.push(bookmarked);
-    } else {
-      candidates.push(fm.joinPath(bookmarked, ICLOUD_DRIVE_FILE));
-      candidates.push(fm.joinPath(bookmarked, SCRIPTABLE_FILE));
+  try {
+    if (fm.bookmarkExists("FuelRings")) {
+      const bookmarked = fm.bookmarkedPath("FuelRings");
+      if (bookmarked.endsWith(".json")) {
+        candidates.push(bookmarked);
+      } else {
+        candidates.push(fm.joinPath(bookmarked, ICLOUD_DRIVE_FILE));
+        candidates.push(fm.joinPath(bookmarked, SCRIPTABLE_FILE));
+      }
     }
+  } catch (_) {
+    // An expired bookmark must not block the Scriptable folder.
   }
 
-  for (const path of candidates) {
-    if (!fm.fileExists(path)) {
-      continue;
-    }
+  const paths = [...new Set(candidates)];
+  // The settings menu only needs the language. Don't make it wait for iCloud.
+  if (menuOnly) return latestLocalSnapshot(fm, paths);
+
+  await downloadSnapshots(fm, paths);
+  const first = latestLocalSnapshot(fm, paths);
+  if (first && Date.now() - Date.parse(first.fetchedAt) < REFRESH_INTERVAL_MS) return first;
+
+  // Recheck once if iCloud is still delivering or replacing an old file.
+  await new Promise(resolve => Timer.schedule(1200, false, resolve));
+  await downloadSnapshots(fm, paths);
+  return latestLocalSnapshot(fm, paths, first);
+}
+
+async function downloadSnapshots(fm, paths) {
+  // A slow download should not block an already readable local copy.
+  const downloads = paths.map(async path => {
     try {
-      await fm.downloadFileFromiCloud(path);
+      if (fm.fileExists(path)) await fm.downloadFileFromiCloud(path);
     } catch (_) {
-      // Proceed to read local copy if offline or already downloaded.
+      // Offline files may still be readable below.
     }
+  });
+  let timer;
+  const timeout = new Promise(resolve => { timer = Timer.schedule(2500, false, resolve); });
+  await Promise.race([Promise.all(downloads), timeout]);
+  timer.invalidate();
+}
+
+function latestLocalSnapshot(fm, paths, previous = null) {
+  let latest = previous;
+  let latestTime = previous ? Date.parse(previous.fetchedAt) : -Infinity;
+  for (const path of paths) {
     try {
-      const raw = fm.readString(path);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.providers)) {
-          return parsed;
-        }
+      if (!fm.fileExists(path)) continue;
+      const data = JSON.parse(fm.readString(path));
+      if (!validSnapshot(data)) continue;
+      const time = Date.parse(data.fetchedAt);
+      if (time > latestTime || (time === latestTime && latest === previous)) {
+        latest = data;
+        latestTime = time;
       }
     } catch (_) {
-      // Try next candidate.
+      // Skip unavailable or incomplete files and try the next location.
     }
   }
-  return null;
+  return latest;
 }
 
 function resolveStrings(snapshot) {
@@ -342,6 +456,47 @@ function isSameCalendarDay(a, b) {
 
 function pad2(num) {
   return String(num).padStart(2, "0");
+}
+
+function asOfTime(date, now, l10n) {
+  const time = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  if (isSameCalendarDay(date, now)) return time;
+  const yesterday = new Date(now.getTime());
+  yesterday.setDate(yesterday.getDate() - 1);
+  const day = isSameCalendarDay(date, yesterday) ? l10n.yesterday : `${date.getMonth() + 1}/${date.getDate()}`;
+  return `${day} ${time}`;
+}
+
+function expiryTime(win) {
+  const reset = Date.parse(win.resetAt);
+  return Number.isFinite(reset) ? reset : Date.parse(win.lastSuccessAt) + UNKNOWN_RESET_MS;
+}
+
+function displayProvider(provider, now, l10n) {
+  const times = provider.windows.map(win => Date.parse(win.lastSuccessAt)).filter(Number.isFinite);
+  const updated = times.length ? Math.min(...times) : null;
+  const windows = provider.windows.map(win => {
+    const expired = expiryTime(win) <= now.getTime();
+    if (expired || !Number.isFinite(win.remainingPercent)) {
+      return { ...win, remainingPercent: null, percentageText: null, resetAt: null,
+        pending: true, subtitleOverride: l10n.waitSync, blockReason: expired ? null : win.blockReason };
+    }
+    return { ...win, subtitleOverride: win.cached ? null : win.subtitleOverride };
+  });
+
+  // A weekly reset cannot prove what is available in the short window.
+  const short = windows.find(win => win.kind === "short");
+  const long = windows.find(win => win.kind === "long");
+  const blocked = provider.windows.some(win => win.kind === "short" && win.blockReason === "weeklyExhausted");
+  if (short && blocked) {
+    if (long?.remainingPercent === 0) {
+      short.blockReason = "weeklyExhausted";
+    } else {
+      Object.assign(short, { blockReason: null, pending: true, remainingPercent: null,
+        percentageText: null, resetAt: null, subtitleOverride: l10n.waitSync });
+    }
+  }
+  return { ...provider, windows, updated, cached: windows.some(win => win.cached) };
 }
 
 function formatResetTiming(win, now, mode, l10n) {
@@ -390,8 +545,7 @@ function formatResetTiming(win, now, mode, l10n) {
 function resolveSurface(snapshot, localTheme, paramTheme) {
   const override = paramTheme || (localTheme && localTheme.mode !== "followMac" ? localTheme : null);
   const mode = override?.mode || snapshot?.backgroundMode || "custom";
-  const systemDark = Device.isUsingDarkAppearance();
-  const isLightSurface = mode === "light" || (mode === "auto" && !systemDark);
+  const isLightSurface = mode === "light";
 
   const hue = typeof override?.hue === "number" ? override.hue : typeof snapshot?.customHue === "number" ? snapshot.customHue : 0.6;
   const sat =
@@ -545,6 +699,13 @@ function describeTheme(themeConfig, l10n) {
   return themeConfig.hex || l10n.themeCustomHex;
 }
 
+function surfaceColor(surface, light, dark, darkAlpha = 1) {
+  const day = new Color(light);
+  const night = new Color(dark, darkAlpha);
+  if (surface.mode === "auto") return Color.dynamic(day, night);
+  return surface.isLightSurface ? day : night;
+}
+
 function applyBackground(widget, surface) {
   if (surface.mode === "light") {
     widget.backgroundColor = new Color("#FFFFFF");
@@ -582,15 +743,15 @@ function drawArcTrack(ctx, cx, cy, pathDiameter, strokeWidth, color) {
   ctx.strokeEllipse(new Rect(cx - r, cy - r, pathDiameter, pathDiameter));
 }
 
-function drawGradientArc(ctx, cx, cy, pathDiameter, strokeWidth, fraction, palette, isOuter, isDimmed) {
+function drawGradientArc(ctx, cx, cy, pathDiameter, strokeWidth, fraction, palette, isOuter, cached) {
   const clamped = clamp01(fraction);
   if (clamped <= 0.004) return;
 
-  const alpha = (isOuter ? 0.92 : 1.0) * (isDimmed ? 0.42 : 1.0);
+  const alpha = (isOuter ? 0.92 : 1.0) * (cached ? 0.72 : 1.0);
   const radius = pathDiameter / 2;
-  const startColor = isDimmed ? [0.62, 0.62, 0.65] : clamped < 0.12 ? palette.mid : palette.start;
-  const midColor = isDimmed ? [0.66, 0.66, 0.69] : palette.mid;
-  const endColor = isDimmed ? [0.7, 0.7, 0.73] : palette.end;
+  const startColor = clamped < 0.12 ? palette.mid : palette.start;
+  const midColor = palette.mid;
+  const endColor = palette.end;
 
   const steps = Math.max(16, Math.round(clamped * 84));
   const totalAngle = clamped * Math.PI * 2;
@@ -703,9 +864,10 @@ function renderConcentricRingImage(provider, surface, metrics) {
   const singleWin = windows.length === 1 ? windows[0] : null;
 
   const trackColor = (dimmed, isOuter) => {
-    if (dimmed) {
-      return surface.isLightSurface ? new Color("#000000", 0.08) : new Color("#FFFFFF", 0.14);
-    }
+    // DrawContext produces a static image. Translucent tracks let the
+    // dynamic background show through even before the next widget run.
+    if (dimmed) return new Color("#888891", 0.32);
+    if (surface.mode === "auto") return rgbColor(palette.customTint, isOuter ? 0.21 : 0.25);
     if (surface.isCustom) {
       return rgbColor(palette.customTint, isOuter ? 0.16 : 0.2);
     }
@@ -715,12 +877,12 @@ function renderConcentricRingImage(provider, surface, metrics) {
   if (singleWin) {
     const stroke = metrics.strokeWidth + 1.8;
     const diameter = metrics.outerPathDiameter + metrics.strokeWidth - stroke;
-    const isDimmed = Boolean(singleWin.blockReason);
+    const isDimmed = Boolean(singleWin.blockReason || singleWin.pending);
     if (surface.isCustom && !isDimmed) {
       drawArcTrack(ctx, cx, cy, diameter, stroke, new Color("#000000", 0.42));
     }
     drawArcTrack(ctx, cx, cy, diameter, stroke, trackColor(isDimmed, singleWin.kind === "long"));
-    if (typeof singleWin.remainingPercent === "number") {
+    if (!isDimmed && typeof singleWin.remainingPercent === "number") {
       drawGradientArc(
         ctx,
         cx,
@@ -730,17 +892,17 @@ function renderConcentricRingImage(provider, surface, metrics) {
         singleWin.remainingPercent / 100,
         palette,
         singleWin.kind === "long",
-        isDimmed
+        singleWin.cached
       );
     }
   } else {
     if (longWin) {
-      const longDim = Boolean(longWin.blockReason);
+      const longDim = Boolean(longWin.blockReason || longWin.pending);
       if (surface.isCustom && !longDim) {
         drawArcTrack(ctx, cx, cy, metrics.outerPathDiameter, metrics.strokeWidth, new Color("#000000", 0.42));
       }
       drawArcTrack(ctx, cx, cy, metrics.outerPathDiameter, metrics.strokeWidth, trackColor(longDim, true));
-      if (typeof longWin.remainingPercent === "number") {
+      if (!longDim && typeof longWin.remainingPercent === "number") {
         drawGradientArc(
           ctx,
           cx,
@@ -750,17 +912,17 @@ function renderConcentricRingImage(provider, surface, metrics) {
           longWin.remainingPercent / 100,
           palette,
           true,
-          longDim
+          longWin.cached
         );
       }
     }
     if (shortWin) {
-      const shortDim = Boolean(shortWin.blockReason);
+      const shortDim = Boolean(shortWin.blockReason || shortWin.pending);
       if (surface.isCustom && !shortDim) {
         drawArcTrack(ctx, cx, cy, metrics.innerPathDiameter, metrics.strokeWidth, new Color("#000000", 0.42));
       }
       drawArcTrack(ctx, cx, cy, metrics.innerPathDiameter, metrics.strokeWidth, trackColor(shortDim, false));
-      if (typeof shortWin.remainingPercent === "number") {
+      if (!shortDim && typeof shortWin.remainingPercent === "number") {
         drawGradientArc(
           ctx,
           cx,
@@ -770,14 +932,53 @@ function renderConcentricRingImage(provider, surface, metrics) {
           shortWin.remainingPercent / 100,
           palette,
           false,
-          shortDim
+          shortWin.cached
         );
       }
     }
   }
 
-  const iconColor = surface.isLightSurface ? new Color("#242429") : new Color("#FFFFFF", 0.95);
+  const iconColor = surface.mode === "auto" ? new Color("#787882")
+    : surface.isLightSurface ? new Color("#242429") : new Color("#FFFFFF", 0.95);
   drawCenterGlyph(ctx, provider.id, cx, cy, metrics.iconSize, iconColor);
+  return ctx.getImage();
+}
+
+// Same 18-point coordinate system as FuelRingsMark.swift.
+function drawFuelRingsMark(color) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(18, 18);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  ctx.setFillColor(color);
+  ctx.setStrokeColor(color);
+
+  const flame = new Path();
+  flame.move(new Point(6.7, 3.05));
+  flame.addCurve(new Point(2.1, 10.52), new Point(6.78, 5.12), new Point(2.1, 5.9));
+  flame.addCurve(new Point(15.9, 10.52), new Point(2.1, 19.56), new Point(15.9, 19.56));
+  flame.addCurve(new Point(9.65, 0.34), new Point(15.9, 4.22), new Point(8.7, 4.29));
+  flame.addCurve(new Point(14.3, 10.52), new Point(5.92, 4.39), new Point(14.3, 4.99));
+  flame.addCurve(new Point(3.7, 10.52), new Point(14.3, 17.43), new Point(3.7, 17.43));
+  flame.addCurve(new Point(6.7, 3.05), new Point(3.7, 6.72), new Point(8.1, 6.48));
+  flame.closeSubpath();
+  ctx.addPath(flame);
+  ctx.fillPath();
+
+  for (const [radius, start, end, width] of [[3.6, -69, 178, 1.32], [1.54, -83, 193, 1.04]]) {
+    const arc = new Path();
+    for (let step = 0; step <= 32; step++) {
+      const angle = (start + (end - start) * step / 32) * Math.PI / 180;
+      const x = 9 + radius * Math.cos(angle);
+      const y = 10.5 + radius * Math.sin(angle);
+      if (step === 0) arc.move(new Point(x, y));
+      else arc.addLine(new Point(x, y));
+      if (step === 0 || step === 32) ctx.fillEllipse(new Rect(x - width / 2, y - width / 2, width, width));
+    }
+    ctx.setLineWidth(width);
+    ctx.addPath(arc);
+    ctx.strokePath();
+  }
   return ctx.getImage();
 }
 
@@ -785,43 +986,41 @@ function addLegendRow(container, win, now, mode, l10n, palette, surface, fontSiz
   const row = container.addStack();
   row.layoutHorizontally();
   row.centerAlignContent();
-  row.spacing = 2;
+  row.spacing = 1.5;
   row.addSpacer();
 
-  const isDimmed = Boolean(win.blockReason);
   const isLong = win.kind === "long";
-  const dot = row.addText("●");
-  dot.font = Font.systemFont(Math.max(5.5, fontSize - 3));
-  if (isDimmed) {
-    dot.textColor = surface.isLightSurface ? new Color("#000000", 0.35) : new Color("#FFFFFF", 0.42);
-  } else {
-    dot.textColor = new Color(isLong ? palette.numberSec : palette.numberHi, isLong ? 0.85 : 1.0);
-  }
-
   const labelText = row.addText(win.label || (isLong ? l10n.longLabel : "5h"));
   labelText.font = Font.mediumSystemFont(fontSize);
-  labelText.textColor = surface.isLightSurface ? new Color("#707078") : new Color("#FFFFFF", 0.65);
+  labelText.textColor = surfaceColor(surface, "#62626A", "#FFFFFF", 0.79);
   labelText.lineLimit = 1;
-
-  const pct = win.percentageText || (typeof win.remainingPercent === "number" ? `${win.remainingPercent}%` : "--");
-  const pctText = row.addText(pct);
-  pctText.font = Font.boldSystemFont(fontSize);
-  if (win.remainingPercent === null || win.remainingPercent === undefined) {
-    pctText.textColor = surface.isLightSurface ? new Color("#000000", 0.38) : new Color("#FFFFFF", 0.45);
-  } else if (isDimmed) {
-    pctText.textColor = surface.isLightSurface ? new Color("#000000", 0.45) : new Color("#FFFFFF", 0.56);
-  } else if (isLong && win.remainingPercent <= 15) {
-    pctText.textColor = new Color(palette.lowWarn);
-  } else {
-    pctText.textColor = new Color(isLong ? palette.numberSec : palette.numberHi);
-  }
-  pctText.lineLimit = 1;
+  labelText.minimumScaleFactor = 0.85;
 
   const timing = formatResetTiming(win, now, mode, l10n);
+  if (win.blockReason || win.pending) {
+    const status = row.addText(timing);
+    status.font = Font.mediumSystemFont(fontSize);
+    status.textColor = win.blockReason
+      ? surfaceColor(surface, "#B74728", "#FFAB8E")
+      : surfaceColor(surface, "#62626A", "#FFFFFF", 0.68);
+    status.lineLimit = 1;
+    status.minimumScaleFactor = 0.75;
+    row.addSpacer();
+    return;
+  }
+
+  const pct = win.percentageText || `${win.remainingPercent}%`;
+  const pctText = row.addText(pct);
+  pctText.font = Font.boldSystemFont(fontSize + 0.4);
+  const key = isLong && win.remainingPercent <= 15 ? "lowWarn" : isLong ? "numberSec" : "numberHi";
+  pctText.textColor = surfaceColor(surface, palette.light[key], palette.dark[key]);
+  pctText.lineLimit = 1;
+  pctText.minimumScaleFactor = 0.85;
+
   if (timing) {
     const timeText = row.addText(`· ${timing}`);
-    timeText.font = Font.systemFont(Math.max(8, fontSize - 0.5));
-    timeText.textColor = surface.isLightSurface ? new Color("#707078") : new Color("#FFFFFF", 0.62);
+    timeText.font = Font.mediumSystemFont(fontSize - 0.3);
+    timeText.textColor = surfaceColor(surface, "#62626A", "#FFFFFF", 0.87);
     timeText.lineLimit = 1;
     timeText.minimumScaleFactor = 0.65;
   }
@@ -833,7 +1032,7 @@ function addProviderColumn(parent, provider, now, mode, l10n, surface, metrics) 
   const col = parent.addStack();
   col.layoutVertically();
   col.centerAlignContent();
-  col.spacing = 3;
+  col.spacing = 2;
 
   const imgStack = col.addStack();
   imgStack.layoutHorizontally();
@@ -846,14 +1045,17 @@ function addProviderColumn(parent, provider, now, mode, l10n, surface, metrics) 
   const nameRow = col.addStack();
   nameRow.layoutHorizontally();
   nameRow.addSpacer();
-  const name = nameRow.addText(provider.name || provider.id);
+  const providerName = provider.name || provider.id;
+  const name = nameRow.addText(provider.olderTime ? `${providerName} · ${provider.olderTime}` : providerName);
+  name.minimumScaleFactor = 0.65;
   name.font = Font.boldSystemFont(metrics.titleFontSize);
-  name.textColor = surface.isLightSurface ? new Color("#1C1C1F") : new Color("#FFFFFF", 0.96);
+  name.textColor = provider.olderTime || provider.cached
+    ? surfaceColor(surface, "#62626A", "#FFFFFF", 0.73)
+    : surfaceColor(surface, "#1C1C1F", "#FFFFFF", 0.96);
   name.lineLimit = 1;
   nameRow.addSpacer();
 
-  const paletteSet = PALETTES[provider.id] || PALETTES.claude;
-  const palette = surface.isLightSurface ? paletteSet.light : paletteSet.dark;
+  const palette = PALETTES[provider.id] || PALETTES.claude;
 
   const legend = col.addStack();
   legend.layoutVertically();
@@ -892,68 +1094,70 @@ function buildWidget(snapshot, familyOverride) {
   const surface = resolveSurface(snapshot, localTheme, parsedParam.themeOverride);
   const family = familyOverride || config.widgetFamily || "medium";
   const mode = snapshot.resetTimeDisplayMode || "countdown";
-  const providers = snapshot.providers.slice(0, 3).map((provider) => ({
-    ...provider,
-    windows: (provider.windows || []).map((win) => {
-      const age = now - new Date(win.lastSuccessAt || snapshot.fetchedAt);
-      if (age >= 30 * 60 * 1000) {
-        return { ...win, remainingPercent: null, percentageText: "--", resetAt: null,
-          subtitleOverride: l10n.stale, blockReason: null };
-      }
-      return win;
-    }),
-  }));
+  const selected = family === "small"
+    ? [snapshot.providers.find(p => p.id === parsedParam.providerID) || snapshot.providers[0]]
+    : snapshot.providers.slice(0, 3);
+  const providers = selected.map(provider => displayProvider(provider, now, l10n));
+  const dates = providers.map(p => p.updated).filter(Number.isFinite);
+  const latest = dates.length ? Math.max(...dates) : Date.parse(snapshot.fetchedAt);
+  const stale = snapshot.fromCache || now - latest >= STALE_MS ||
+    providers.every(p => p.cached) || !isSameCalendarDay(now, new Date(latest));
+  for (const provider of providers) {
+    if (provider.updated != null && provider.updated < latest) {
+      provider.olderTime = asOfTime(new Date(provider.updated), now, l10n);
+    }
+  }
 
   const w = new ListWidget();
   applyBackground(w, surface);
-  w.setPadding(10, 12, 10, 12);
+  w.setPadding(7, 9, 7, 9);
 
   // Header
   const header = w.addStack();
   header.layoutHorizontally();
   header.centerAlignContent();
-  header.spacing = 4;
+  header.spacing = 3;
 
-  const title = header.addText(l10n.title);
-  title.font = Font.semiboldSystemFont(family === "small" ? 9.5 : 10.5);
-  title.textColor = surface.isLightSurface ? new Color("#5C5C64") : new Color("#FFFFFF", 0.78);
+  const titleColor = surfaceColor(surface, "#43434A", "#FFFFFF", 0.91);
+  const mark = header.addImage(drawFuelRingsMark(Color.white()));
+  mark.tintColor = titleColor;
+  mark.imageSize = new Size(14, 14);
+  const title = header.addText("FuelRings");
+  title.font = Font.semiboldSystemFont(10.2);
+  title.textColor = titleColor;
   title.lineLimit = 1;
+  title.minimumScaleFactor = 0.85;
 
   if (snapshot.isDemo) {
     const badge = header.addText("DEMO");
     badge.font = Font.boldSystemFont(8.5);
-    badge.textColor = surface.isLightSurface ? new Color("#404047") : new Color("#FFFFFF", 0.85);
+    badge.textColor = surfaceColor(surface, "#404047", "#FFFFFF", 0.85);
   }
 
   header.addSpacer();
 
-  const fetchedDate = snapshot.fetchedAt ? new Date(snapshot.fetchedAt) : null;
-  const validFetched = fetchedDate && !Number.isNaN(fetchedDate.getTime()) ? fetchedDate : null;
-  const isStale = validFetched ? now.getTime() - validFetched.getTime() > 30 * 60 * 1000 : false;
-  const hhmm = validFetched ? `${pad2(validFetched.getHours())}:${pad2(validFetched.getMinutes())}` : "--:--";
-  const syncString = family === "small" ? (isStale ? `${l10n.stale}` : hhmm) : isStale ? `${l10n.stale} · ${hhmm}` : `${l10n.sync} ${hhmm}`;
-
-  const syncLabel = header.addText(syncString);
+  const stamp = asOfTime(new Date(latest), now, l10n);
+  const syncLabel = header.addText(stale
+    ? (isSameCalendarDay(now, new Date(latest)) ? `${l10n.asOf} ${stamp}` : stamp)
+    : family === "small" ? stamp : `${l10n.sync} ${stamp}`);
   syncLabel.font = Font.systemFont(family === "small" ? 9 : 9.5);
-  syncLabel.textColor = isStale
-    ? new Color("#FFA03A")
-    : surface.isLightSurface
-      ? new Color("#6E6E75")
-      : new Color("#FFFFFF", 0.65);
+  syncLabel.textColor = stale
+    ? surfaceColor(surface, "#A65000", "#FFA03A")
+    : surfaceColor(surface, "#62626A", "#FFFFFF", 0.77);
   syncLabel.lineLimit = 1;
   syncLabel.minimumScaleFactor = 0.75;
 
   w.addSpacer();
 
   if (family === "small") {
-    const chosen = providers.find((p) => p.id === parsedParam.providerID) || providers[0];
+    const chosen = providers[0];
     const metrics = {
-      outerPathDiameter: 56,
-      innerPathDiameter: 34,
-      strokeWidth: 8.2,
-      iconSize: 12.5,
-      titleFontSize: 11,
-      rowFontSize: 9.2,
+      outerPathDiameter: 67,
+      innerPathDiameter: 42,
+      strokeWidth: 8.8,
+      iconSize: 14.5,
+      titleFontSize: 11.6,
+      rowFontSize: 10.2,
     };
     addProviderColumn(w, chosen, now, mode, l10n, surface, metrics);
   } else {
@@ -978,28 +1182,27 @@ function buildWidget(snapshot, familyOverride) {
               rowFontSize: 9.5,
             }
           : {
-              outerPathDiameter: 54,
-              innerPathDiameter: 36,
-              strokeWidth: 6.2,
-              iconSize: 13,
-              titleFontSize: 11,
-              rowFontSize: 8.8,
+              outerPathDiameter: 62.5,
+              innerPathDiameter: 42,
+              strokeWidth: 6.6,
+              iconSize: 14.5,
+              titleFontSize: 11.6,
+              rowFontSize: 9.6,
             };
 
     const row = w.addStack();
     row.layoutHorizontally();
     row.centerAlignContent();
-    row.spacing = count === 2 ? 12 : 6;
+    row.spacing = count === 2 ? 12 : 4;
     if (count === 1) row.addSpacer();
     for (let i = 0; i < providers.length; i++) {
-      if (i > 0) row.addSpacer();
+      if (count === 2 && i > 0) row.addSpacer();
       addProviderColumn(row, providers[i], now, mode, l10n, surface, metrics);
     }
     if (count === 1) row.addSpacer();
   }
 
   w.addSpacer();
-  w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
   return w;
 }
 
@@ -1071,10 +1274,21 @@ async function presentThemePicker(l10n) {
   return true;
 }
 
-const snapshot = await loadSnapshot();
+const snapshot = await loadSnapshot({ menuOnly: !config.runsInWidget });
 
 if (config.runsInWidget) {
   const widget = buildWidget(snapshot);
+  // iOS chooses the actual reload time. Ask earlier at a known state change.
+  const now = Date.now();
+  let next = now + REFRESH_INTERVAL_MS;
+  for (const provider of snapshot?.providers || []) {
+    for (const win of provider.windows) {
+      for (const time of [expiryTime(win), Date.parse(win.lastSuccessAt) + STALE_MS]) {
+        if (time > now && time < next) next = time;
+      }
+    }
+  }
+  widget.refreshAfterDate = new Date(next);
   Script.setWidget(widget);
 } else {
   const l10n = resolveStrings(snapshot);
@@ -1088,15 +1302,15 @@ if (config.runsInWidget) {
   menu.addCancelAction(l10n.menuCancel);
 
   const choice = await menu.presentSheet();
-  if (choice === 0) {
-    const updated = await presentThemePicker(l10n);
-    if (updated) {
-      await buildWidget(snapshot, "medium").presentMedium();
+  const updated = choice === 0 && await presentThemePicker(l10n);
+  if (updated || choice === 1 || choice === 2) {
+    // A newer export may have arrived while the menu was open.
+    const preview = await loadSnapshot({ previous: snapshot });
+    if (choice === 2) {
+      await buildWidget(preview, "small").presentSmall();
+    } else {
+      await buildWidget(preview, "medium").presentMedium();
     }
-  } else if (choice === 1) {
-    await buildWidget(snapshot, "medium").presentMedium();
-  } else if (choice === 2) {
-    await buildWidget(snapshot, "small").presentSmall();
   }
 }
 Script.complete();

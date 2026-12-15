@@ -27,7 +27,7 @@
     <key>CFBundleShortVersionString</key>
     <string>1.8.2</string>
     <key>CFBundleVersion</key>
-    <string>24</string>
+    <string>25</string>
     <key>FuelRingsAppGroupID</key>
     <string>$(FUELRINGS_APP_GROUP_ID)</string>
     <key>CFBundleURLTypes</key>
