@@ -102,40 +102,12 @@ extension QuotaMenuPopoverView {
                 if activeEnabledCategories.count > 1 {
                     VStack(spacing: 5) {
                         ForEach(activeEnabledCategories) { category in
-                            let isChosen = (category == selectedCategory)
-                            let accent = QuotaRingColorPalette.primaryColor(for: category, themeColor: model.settings.resolvedThemeColor)
-                            let id = snap.visibleWindowIDs(for: category).first ?? category.shortWindowID
-                            let block = snap.windowBlockReason(for: id)
-                            let value = snap.reading(for: id).displayText(blockedBy: block, language: language)
-                            Button {
-                                model.smallPreviewCategory = category
-                            } label: {
-                                HStack(spacing: 6) {
-                                    categoryGlyph(category, size: 10.5, color: isChosen ? accent : accent.opacity(0.75))
-                                    Text(category.displayName)
-                                        .font(.system(size: 11, weight: isChosen ? .semibold : .medium))
-                                        .foregroundStyle(isChosen ? Color.white : Color.white.opacity(0.68))
-                                    Spacer(minLength: 2)
-                                    Text(value)
-                                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(block == nil ? Color.white.opacity(isChosen ? 0.90 : 0.56) : Color(red: 1, green: 0.63, blue: 0.48))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.75)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(isChosen ? Color.white.opacity(0.15) : Color.white.opacity(0.04))
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(isChosen ? accent.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 0.75)
-                                )
-                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
+                            smallPreviewCategoryButton(
+                                category,
+                                isChosen: category == selectedCategory,
+                                snapshot: snap,
+                                language: language
+                            )
                         }
                     }
                 } else {
@@ -187,6 +159,49 @@ extension QuotaMenuPopoverView {
                     .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
             )
         }
+    }
+
+    private func smallPreviewCategoryButton(
+        _ category: RingCategory,
+        isChosen: Bool,
+        snapshot snap: QuotaSnapshot,
+        language: ResolvedLanguage
+    ) -> some View {
+        let accent = QuotaRingColorPalette.primaryColor(for: category, themeColor: model.settings.resolvedThemeColor)
+        let id = snap.visibleWindowIDs(for: category).first ?? category.shortWindowID
+        let block = snap.windowBlockReason(for: id)
+        let value = snap.reading(for: id).displayText(blockedBy: block, language: language)
+        let valueColor = block == nil ? Color.white.opacity(isChosen ? 0.90 : 0.56) : Color(red: 1, green: 0.63, blue: 0.48)
+
+        return Button {
+            model.smallPreviewCategory = category
+        } label: {
+            HStack(spacing: 6) {
+                categoryGlyph(category, size: 10.5, color: isChosen ? accent : accent.opacity(0.75))
+                Text(category.displayName)
+                    .font(.system(size: 11, weight: isChosen ? .semibold : .medium))
+                    .foregroundStyle(isChosen ? Color.white : Color.white.opacity(0.68))
+                Spacer(minLength: 2)
+                Text(value)
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(valueColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isChosen ? Color.white.opacity(0.15) : Color.white.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isChosen ? accent.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     func previewSizeToggle(language: ResolvedLanguage) -> some View {
