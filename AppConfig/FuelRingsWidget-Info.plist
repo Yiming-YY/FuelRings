@@ -25,7 +25,7 @@
     <key>CFBundleShortVersionString</key>
     <string>1.8.2</string>
     <key>CFBundleVersion</key>
-    <string>25</string>
+    <string>26</string>
     <key>FuelRingsAppGroupID</key>
     <string>$(FUELRINGS_APP_GROUP_ID)</string>
     <key>LSMinimumSystemVersion</key>

@@ -145,6 +145,9 @@ def install(raw):
             run("/usr/bin/killall", "chronod", "NotificationCenter", required=False)
             time.sleep(1)
             run("/usr/bin/open", target)
+            for copy in (staged, ROOT / ".build/xcode/Build/Products/Release/FuelRings.app", DIST):
+                if (copy / WIDGET).is_dir():
+                    run(LSREGISTER, "-u", copy, required=False)
         except BaseException:
             print("Installation failed. Restoring the previous state...", file=sys.stderr)
             if not os.path.samestat(new, target.lstat()):
