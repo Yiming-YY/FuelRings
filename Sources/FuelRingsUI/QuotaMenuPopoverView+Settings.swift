@@ -56,6 +56,7 @@ extension QuotaMenuPopoverView {
                         : L10n.string(.launchAtLoginAppOnly, language: language))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 PureCapsuleSwitch(
@@ -87,6 +88,7 @@ extension QuotaMenuPopoverView {
                 Text(L10n.string(.activityDebounceHint, language: language))
                     .font(.system(size: 10.5))
                     .foregroundStyle(Color.white.opacity(0.70))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Divider().overlay(Color.white.opacity(0.08))
@@ -99,6 +101,7 @@ extension QuotaMenuPopoverView {
                     Text(L10n.string(.showMenuBarIconDesc, language: language))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 PureCapsuleSwitch(isOn: model.settings.showMenuBarIcon, isEnabled: true) {
@@ -200,6 +203,7 @@ extension QuotaMenuPopoverView {
             Text(L10n.string(.providersHint, language: language))
                 .font(.system(size: 10.5))
                 .foregroundStyle(Color.white.opacity(0.70))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -219,6 +223,7 @@ extension QuotaMenuPopoverView {
                     Text(L10n.string(.lowQuotaAlertDesc, language: language))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 PureCapsuleSwitch(isOn: model.settings.lowQuotaAlertEnabled, isEnabled: true) {
@@ -250,6 +255,7 @@ extension QuotaMenuPopoverView {
                     Text(L10n.string(.fullRecoveryAlertDesc, language: language))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 PureCapsuleSwitch(isOn: model.settings.fullRecoveryAlertEnabled, isEnabled: true) {
@@ -267,6 +273,7 @@ extension QuotaMenuPopoverView {
                     Text(L10n.string(.barkPushDesc, language: language))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 PureCapsuleSwitch(isOn: model.settings.barkPushEnabled, isEnabled: true) {
@@ -275,59 +282,22 @@ extension QuotaMenuPopoverView {
             }
 
             if model.settings.barkPushEnabled {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        SecureField(
-                            L10n.string(.barkURLPlaceholder, language: language),
-                            text: Binding(
-                                get: { model.settings.barkServerURL },
-                                set: { actions.onBarkURLChange($0) }
-                            )
-                        )
-                        .textFieldStyle(.plain)
-                        .simultaneousGesture(TapGesture().onEnded { NSApp.activate() })
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.92))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                        )
-
-                        Button {
-                            actions.onTestBarkPush()
-                        } label: {
-                            Text(L10n.string(model.barkTestInFlight ? .barkTestSending : .barkTestButton, language: language))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.90))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.white.opacity(0.14), in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(model.barkTestInFlight || model.settings.demoMode)
-                        .opacity(model.barkTestInFlight ? 0.55 : 1.0)
-                    }
-
-                    if let status = model.barkTestMessage {
-                        Text(status)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(
-                                model.barkTestSucceeded == true
-                                    ? Color(red: 0.24, green: 0.88, blue: 0.62)
-                                    : Color(red: 1.0, green: 0.68, blue: 0.24)
-                            )
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                BarkEndpointRow(
+                    savedURL: model.settings.barkServerURL,
+                    language: language,
+                    isSending: model.barkTestInFlight,
+                    isDemoMode: model.settings.demoMode,
+                    statusMessage: model.barkTestMessage,
+                    statusSucceeded: model.barkTestSucceeded,
+                    onCommit: actions.onBarkURLChange,
+                    onTest: actions.onTestBarkPush
+                )
             }
 
             Text(L10n.string(.alertsFootnote, language: language))
                 .font(.system(size: 10.5))
                 .foregroundStyle(Color.white.opacity(0.70))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -418,6 +388,7 @@ extension QuotaMenuPopoverView {
                     Text(L10n.string(.demoModeDesc, language: language))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 PureCapsuleSwitch(isOn: model.settings.demoMode, isEnabled: true) {
@@ -436,6 +407,7 @@ extension QuotaMenuPopoverView {
                         Text(L10n.string(.iCloudMirrorDesc, language: language))
                             .font(.system(size: 10.5))
                             .foregroundStyle(Color.white.opacity(0.70))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     PureCapsuleSwitch(
@@ -510,6 +482,7 @@ extension QuotaMenuPopoverView {
                     Text(L10n.string(.desktopGuideSettingDesc, language: language))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Button {
@@ -536,6 +509,7 @@ extension QuotaMenuPopoverView {
                 Text(L10n.string(.feedbackDesc, language: language))
                     .font(.system(size: 10.5))
                     .foregroundStyle(Color.white.opacity(0.68))
+                    .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 6) {
                     Button {
@@ -630,6 +604,96 @@ extension QuotaMenuPopoverView {
             return L10n.string(.iCloudMirrorDriveTarget, language: language)
         case nil:
             return L10n.string(.iCloudMirrorUnavailable, language: language)
+        }
+    }
+}
+
+private struct BarkEndpointRow: View {
+    let savedURL: String
+    let language: ResolvedLanguage
+    let isSending: Bool
+    let isDemoMode: Bool
+    let statusMessage: String?
+    let statusSucceeded: Bool?
+    let onCommit: (String) -> Void
+    let onTest: () -> Void
+
+    @State private var draftURL: String = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                SecureField(
+                    L10n.string(.barkURLPlaceholder, language: language),
+                    text: $draftURL
+                )
+                .textFieldStyle(.plain)
+                .focused($isFocused)
+                .onSubmit {
+                    commitIfNeeded()
+                }
+                .onAppear {
+                    draftURL = savedURL
+                }
+                .onChange(of: savedURL) { _, newValue in
+                    if !isFocused && draftURL != newValue {
+                        draftURL = newValue
+                    }
+                }
+                .onChange(of: isFocused) { _, focused in
+                    if !focused {
+                        commitIfNeeded()
+                    }
+                }
+                .onDisappear {
+                    commitIfNeeded()
+                }
+                .simultaneousGesture(TapGesture().onEnded { NSApp.activate() })
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                )
+
+                Button {
+                    commitIfNeeded()
+                    onTest()
+                } label: {
+                    Text(L10n.string(isSending ? .barkTestSending : .barkTestButton, language: language))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.90))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.14), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(isSending || isDemoMode)
+                .opacity(isSending ? 0.55 : 1.0)
+            }
+
+            if let status = statusMessage {
+                Text(status)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(
+                        statusSucceeded == true
+                            ? Color(red: 0.24, green: 0.88, blue: 0.62)
+                            : Color(red: 1.0, green: 0.68, blue: 0.24)
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func commitIfNeeded() {
+        let trimmed = draftURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != savedURL {
+            onCommit(draftURL)
         }
     }
 }

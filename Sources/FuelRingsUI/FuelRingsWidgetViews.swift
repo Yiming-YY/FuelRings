@@ -351,9 +351,6 @@ public struct FuelRingsWidgetCanvasView<HeaderAccessory: View>: View {
             if longBlock != nil {
                 return isLight ? Color.black.opacity(0.42) : Color.white.opacity(0.45)
             }
-            if let pct = longReading.remainingPercentageInt, pct <= 15 {
-                return energy.lowWarningNumberColor(isLight: isLight)
-            }
             return energy.secondaryNumber
         }()
 

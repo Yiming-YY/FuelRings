@@ -1001,7 +1001,7 @@ function addLegendRow(container, win, now, mode, l10n, palette, surface, fontSiz
     const status = row.addText(timing);
     status.font = Font.mediumSystemFont(fontSize);
     status.textColor = win.blockReason
-      ? surfaceColor(surface, "#B74728", "#FFAB8E")
+      ? surfaceColor(surface, "#1C1C1F", "#FFFFFF", 0.76)
       : surfaceColor(surface, "#62626A", "#FFFFFF", 0.68);
     status.lineLimit = 1;
     status.minimumScaleFactor = 0.75;
@@ -1012,7 +1012,7 @@ function addLegendRow(container, win, now, mode, l10n, palette, surface, fontSiz
   const pct = win.percentageText || `${win.remainingPercent}%`;
   const pctText = row.addText(pct);
   pctText.font = Font.boldSystemFont(fontSize + 0.4);
-  const key = isLong && win.remainingPercent <= 15 ? "lowWarn" : isLong ? "numberSec" : "numberHi";
+  const key = isLong ? "numberSec" : "numberHi";
   pctText.textColor = surfaceColor(surface, palette.light[key], palette.dark[key]);
   pctText.lineLimit = 1;
   pctText.minimumScaleFactor = 0.85;

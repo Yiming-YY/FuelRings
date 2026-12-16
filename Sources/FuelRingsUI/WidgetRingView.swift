@@ -178,9 +178,6 @@ public struct WidgetRingView: View {
         }
         let energy = QuotaRingColorPalette.energyColors(for: reading.id.category, surface: surface)
         let isLong = (reading.id == reading.id.category.longWindowID)
-        if isLong, let pct = reading.remainingPercentageInt, pct <= 15 {
-            return energy.lowWarningNumberColor(isLight: surface.isLightSurface)
-        }
         return isLong ? energy.secondaryNumber : energy.numberHighlight
     }
 

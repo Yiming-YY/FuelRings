@@ -642,9 +642,6 @@ public struct ConcentricRingView: View {
         if isAccentedMode {
             return Color.primary.opacity(longReading.remainingFraction == nil ? 0.40 : 0.84)
         }
-        if let pct = longReading.remainingPercentageInt, pct <= 15 {
-            return energy.lowWarningNumberColor(isLight: surface.isLightSurface)
-        }
         return energy.secondaryNumber
     }
 

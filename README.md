@@ -1,71 +1,132 @@
-<p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.ja.md">日本語</a></p>
+<div align="center">
 
-<p align="center"><img src="docs/assets/app-icon.png" width="108" alt="FuelRings app icon" /></p>
-<h1 align="center">FuelRings</h1>
+<img src="docs/assets/app-icon.png" width="96" alt="FuelRings app icon" />
 
-<p align="center">
-  <img src="https://img.shields.io/badge/macOS-14%2B-24385a" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Swift-6-F05138" alt="Swift 6" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3b8766" alt="MIT license" /></a>
-  <a href="https://github.com/Yiming-YY/FuelRings/actions/workflows/ci.yml"><img src="https://github.com/Yiming-YY/FuelRings/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
+# FuelRings
+
+**Native macOS quota rings for Claude, Gemini, and Codex — built in the language of Apple Activity Rings.**
+
+<p>
+  <img src="https://img.shields.io/badge/macOS-14%2B-1d1d1f?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+" />
+  <img src="https://img.shields.io/badge/Swift-6%20·%20WidgetKit-2c2c2e?style=flat-square&logo=swift&logoColor=F05138" alt="Swift 6 and WidgetKit" />
+  <a href="https://github.com/Yiming-YY/FuelRings/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Yiming-YY/FuelRings/ci.yml?branch=main&style=flat-square&label=CI&color=2b6e57" alt="CI status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2c2c2e?style=flat-square" alt="MIT License" /></a>
 </p>
 
-<p align="center">See how much Claude, Gemini, and Codex quota you have left and when it resets, right from your menu bar or desktop.</p>
-<p align="center"><strong>Source build only · Sign locally in Xcode with a free Apple ID.</strong></p>
-
-<figure>
-  <p align="center"><img src="docs/assets/overview-twilight-en.png" width="405" alt="FuelRings menu bar overview in English, with the Twilight Plum theme and three quota providers in concentric rings" /></p>
-  <p align="center"><sub>Twilight Plum theme · Medium overview · Demo data</sub></p>
-</figure>
-
-## What you get
-
-- **Desktop widgets.** Pin a provider to a Small widget or compare up to three in Medium. In Medium, use individual rings or put the longer window outside the shorter one. Single-window plans get one ring.
-- **Menu bar.** Check local reset times as a countdown, weekday or date. Codex shows the plan and reset credits when available. Open a separate window from Spotlight or the widget body.
-- **Appearance.** Choose Auto, Light, Dark or a custom color. The interface follows macOS or uses English, Simplified Chinese or Japanese.
-- **Alerts and iPhone.** Enable low-quota and recovery notifications on your Mac. [Scriptable via iCloud Drive and HTTPS Bark alerts](extras/ios-scriptable/README.md) are independent and off by default.
-
-### What's new in 1.8.2 · Build 25
-
-- **Mac** · Larger rings in Small and three-provider Medium widgets. The picker and widgets now show weekly or account limits even if the five-hour balance still reads 100% at the source.
-- **iPhone** · Larger rings, a matching flame icon and clearer contrast when the system switches appearance. If a provider fails, the widget keeps its last known readings and shows their age. Each window waits for fresh data after its own reset.
-
-### Menu bar and widgets
-
-<p align="center">
-  <img src="docs/assets/menu-bar.png" width="448" alt="Menu bar preview in light and dark modes with the optional orange low-quota dot" />
+<p>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a>
 </p>
 
-The same flame icon appears in the menu bar and on both Mac widgets. Turn on **Alert Dot** in Settings to show an orange dot when quota runs low. If space is tight, the widget hides the FuelRings name to keep the sync time and badges visible.
-
-<p align="center">
-  <img src="docs/assets/widget-concentric.png" width="377" alt="Medium widget comparing Claude, Gemini and Codex on a custom background" />
-  <img src="docs/assets/widget-small.png" width="203" alt="Small Claude widget with a compact icon and sync time" />
+<p>
+  <sub>
+    <a href="#showcase">Showcase</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#iphone-companion">iPhone</a> ·
+    <a href="#technical-reference">Privacy &amp; Reference</a>
+  </sub>
 </p>
 
-<details>
-<summary>More layouts and the color wheel</summary>
+<br />
 
-<p align="center">
-  <img src="docs/assets/widget-light-concentric.png" width="366" alt="Light mode widget with concentric energy rings" />
-  <img src="docs/assets/widget-grid.png" width="366" alt="Dark mode widget with individual energy rings" />
-</p>
-<p align="center">
-  <img src="docs/assets/widget-single.png" width="366" alt="Single-provider Medium widget showing Codex reset credits" />
-  <img src="docs/assets/palette-picker.png" width="300" alt="Style tab with ring layout, Auto/Light/Dark/Custom background modes, and color wheel" />
+<p>
+  <img src="docs/assets/widget-concentric.png" width="408" alt="FuelRings Medium desktop widget comparing Claude, Gemini, and Codex in concentric rings" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/widget-small.png" width="220" alt="FuelRings Small desktop widget for Claude" />
 </p>
 
-</details>
+<sub>Live WidgetKit desktop widgets · Build <code>v1.8.2</code> from source &amp; sign with a free Apple ID</sub>
 
-## iPhone widget
+</div>
 
-[Set up or troubleshoot Scriptable](extras/ios-scriptable/README.md) to see one provider in a Small widget or up to three in Medium. **Upgrading?** Updating the Mac app alone leaves the iPhone script unchanged. Copy the new [FuelRings.js](extras/ios-scriptable/FuelRings.js) into your existing script and run a preview. Keep the name and widget parameters.
+<br />
 
-## Build from source
+## Showcase
 
-1. Install Xcode 16 or later and Python 3 on macOS 14 or later.
-2. In **Xcode → Settings → Accounts**, sign in with a free Apple ID. Open **Manage Certificates…** and create an **Apple Development** certificate if needed.
-3. Build and install from the repository root.
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/assets/widget-light-concentric.png" width="260" alt="Light mode widget with concentric rings" /><br />
+      <strong>Apple Calendar Light</strong><br />
+      <sub>Crisp white surface for bright wallpapers, paired with concentric 5h &amp; 7d rings.</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/widget-grid.png" width="260" alt="Dark mode widget with individual window rings" /><br />
+      <strong>Individual Window Rings</strong><br />
+      <sub>Prefer separate gauges? Split 5h and weekly windows into a 2-row grid.</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/widget-single.png" width="260" alt="Single-provider Medium widget showing Codex reset credits" /><br />
+      <strong>Single-Provider Focus</strong><br />
+      <sub>Clean side-by-side rings with plan tier &amp; reset credit badges when available.</sub>
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+  <br />
+  <img src="docs/assets/menu-bar.png" width="460" alt="FuelRings menu bar item in light and dark mode with optional low-quota alert dot" /><br />
+  <sub>Unified monochrome twin-tip flame mark in Light &amp; Dark menu bars, with optional <strong>Alert Dot</strong> when quota drops.</sub>
+  <br /><br />
+</div>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/overview-twilight-en.png" width="330" alt="FuelRings menu bar overview in English using the Twilight Plum theme" /><br />
+      <strong>Control Center Overview</strong><br />
+      <sub>Live multi-provider preview, manual sync, diagnostics, and one-click refresh.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/palette-picker.png" width="330" alt="Style tab showing ring layouts, Auto/Light/Dark/Custom surfaces, and color wheel" /><br />
+      <strong>Style &amp; Custom Surface</strong><br />
+      <sub>Switch Concentric vs. Individual rings, Auto/Light/Dark, or dial any desktop tint.</sub>
+    </td>
+  </tr>
+</table>
+
+<br />
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Native WidgetKit Desktop Integration</strong><br />
+      <sub>Pin one provider to Small or up to three in Medium. Tap the top-right sync glyph for instant refresh, or click the widget body to summon the standalone draggable control window.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Dynamic Multi-Provider Windows</strong><br />
+      <sub>Tracks Antigravity (Claude / Gemini), Claude Code, and OpenAI Codex. Single-window plans collapse cleanly into one ring; exhausted weekly limits or account blocks surface inline.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Crafted Surfaces &amp; Typography</strong><br />
+      <sub>Choose Concentric or Individual rings, Auto/Light/Dark/Custom backgrounds, Countdown/Weekday/Date reset formats, and English, Simplified Chinese, or Japanese UI.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Smart Alerts &amp; Keychain Bark Push</strong><br />
+      <sub>Native macOS notifications for low quota and full recovery, optional menu bar Alert Dot, and HTTPS-only Bark push to iPhone backed by macOS Keychain.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Zero-Server iPhone Companion</strong><br />
+      <sub>Mirror sanitized readings over iCloud Drive to native iOS Scriptable widgets (Small &amp; Medium), with offline last-reading retention and independent iPhone themes.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Local-First, Zero Telemetry</strong><br />
+      <sub>Requests go straight from your Mac to provider endpoints. Credentials are read-only, real vs. demo data live in separate files, and no analytics or proxy server exists.</sub>
+    </td>
+  </tr>
+</table>
+
+<br />
+
+## Quick Start
+
+Requires **macOS 14+**, **Xcode 16+**, and **Python 3**.
 
 ```bash
 git clone https://github.com/Yiming-YY/FuelRings.git
@@ -73,85 +134,111 @@ cd FuelRings
 ./scripts/build_app.sh && ./scripts/install_app.sh
 ```
 
-The build script detects your local Apple Development identity. The installer verifies the signature, registers the embedded widget, and opens FuelRings. Right-click the desktop, choose **Edit Widgets**, and search for **FuelRings**. Add **AI Quota** for the Medium widget or **AI Quota · Single Ring** for the Small widget.
+> [!TIP]
+> **Free Apple ID Signing:** Before building, sign in under **Xcode → Settings → Accounts** and create an **Apple Development** certificate under **Manage Certificates…**. `./scripts/build_app.sh` detects it automatically, and `./scripts/install_app.sh` verifies the bundle signature, registers WidgetKit extensions, and launches FuelRings.
+>
+> Right-click your desktop → **Edit Widgets** → search **FuelRings** to add **AI Quota** (Medium) or **AI Quota · Single Ring** (Small). If your menu bar is crowded or hidden by the notch, click any desktop widget body or open **FuelRings** from Spotlight (`⌘+Space`) to summon the standalone control window.
 
-### Updating an existing installation
-
-From a clean checkout on `main`, pull the latest source and rebuild with the same Apple Development certificate. Keep the same `DEST_APP` if you chose a custom location.
+To update an existing installation on `main` (keep the same Apple Development certificate and custom `DEST_APP` if used):
 
 ```bash
 git pull --ff-only && ./scripts/build_app.sh && ./scripts/install_app.sh
 ```
 
-The installer checks the app, widget, signing certificate and App Group before replacing anything. A different certificate, even for the same Apple ID, stops the update. If registration or launch fails, the installer attempts to restore the old app. If it cannot finish, keep the backup at the printed path.
+The installer verifies the app, widget extension, signing certificate, and App Group before replacing anything, and attempts automatic rollback on failure.
 
-## Uninstall FuelRings
+<br />
 
-1. Control-click each FuelRings widget on the desktop and in Notification Center and choose **Remove Widget**.
-2. In FuelRings **Settings**, turn off **Launch at Login**, then click **Quit** at the bottom of the panel. If the app is already gone, remove FuelRings under **System Settings → General → Login Items & Extensions**.
-3. From the repository root, preview the cleanup as the user who installed the app. The script needs the Swift 6 toolchain. No app rebuild, signing identity or `sudo` is required.
+## iPhone Companion
+
+View **one provider in Small** or **up to three in Medium** right on your iPhone home screen via iCloud Drive + Scriptable — no backend server required, with offline fallback readings (`As of` / `Pending` badges) and per-device surface themes.
+
+→ **[Read the iPhone Scriptable Setup & Upgrade Guide](extras/ios-scriptable/README.md)**
+
+> [!NOTE]
+> Updating the Mac app does not overwrite the script on your iPhone. When upgrading, copy the latest [`extras/ios-scriptable/FuelRings.js`](extras/ios-scriptable/FuelRings.js) into your existing Scriptable script while keeping its name and widget parameters intact.
+
+<br />
+
+## Technical Reference
+
+<details>
+<summary><strong>Data Sources, Storage &amp; Privacy Audit</strong> — Zero telemetry, read-only auth, Keychain-backed Bark</summary>
+
+<br />
+
+FuelRings contains no telemetry, analytics, or proxy server. Usage requests go directly from your Mac to provider endpoints. The app and WidgetKit extension share sanitized display snapshots through a local App Group, while provider credentials remain strictly read-only.
+
+| Component | Local access | Network | Source |
+| --- | --- | --- | --- |
+| **Antigravity** (Claude &amp; Gemini) | Reads `~/.config/fuel-rings/antigravity.json` if present, then `AGY_PATH` or `agy -p "/usage" --output-format json`. OAuth fallback reads `ANTIGRAVITY_OAUTH_TOKEN` or `~/.gemini/oauth_creds.json`. | Direct requests to `cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.googleapis.com` (CLI manages its own connection). | [AntigravityQuotaProvider.swift](Sources/FuelRingsCore/Providers/AntigravityQuotaProvider.swift) |
+| **Claude Code** | Reads `CLAUDE_CODE_OAUTH_TOKEN` or `~/.claude/.credentials.json`. Keychain item `Claude Code-credentials` is queried only when **Claude Code** is explicitly chosen as source. | `api.anthropic.com/api/oauth/usage` (experimental OAuth endpoint). | [ClaudeCodeQuotaProvider.swift](Sources/FuelRingsCore/Providers/ClaudeCodeQuotaProvider.swift) |
+| **OpenAI Codex** | Reads `~/.codex/auth.json` or `CODEX_AUTH_PATH`. Includes signed-in account ID when present. | `chatgpt.com/backend-api/wham/usage` (internal endpoint). | [CodexQuotaProvider.swift](Sources/FuelRingsCore/Providers/CodexQuotaProvider.swift) |
+| **Activity watcher** | Checks file modification timestamps only (Codex history/SQLite, Claude credentials/projects, Antigravity CLI logs, desktop `DIPS-wal`). | None. | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |
+| **App &amp; widgets** | UserDefaults for preferences; separate App Group files for real vs. demo snapshots and widget triggers. | None. | [SettingsStore](Sources/FuelRingsCore/SettingsStore.swift) · [SharedSnapshotStore](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
+| **iCloud Drive** *(optional)* | Exports active providers, windows, percentages, timestamps, status copy, language, and surface appearance. Excludes tokens, account IDs, and Bark URLs. | Apple iCloud Drive only when enabled. | [ICloudMirrorStore](Sources/FuelRingsCore/ICloudMirrorStore.swift) · [FuelRings.js](extras/ios-scriptable/FuelRings.js) |
+| **iPhone** *(Scriptable)* | Caches last readings (`fuelrings_last_readings.json`) and local iPhone theme (`fuelrings_ios_theme.json`). | Local to device. | [FuelRings.js](extras/ios-scriptable/FuelRings.js) |
+| **Bark push** *(optional)* | Stores endpoint in macOS Keychain; migrates and deletes any legacy plaintext URL in preferences. | Sends alert title, body, and group to your HTTPS URL (no redirects) when enabled or tested. | [BarkKeychain](Sources/FuelRingsApp/BarkKeychain.swift) · [BarkPushNotifier](Sources/FuelRingsCore/BarkPushNotifier.swift) |
+
+</details>
+
+<details>
+<summary><strong>Uninstall FuelRings</strong> — Safe dry-run preview &amp; reversible Trash cleanup</summary>
+
+<br />
+
+1. Control-click each FuelRings widget on your desktop and Notification Center → **Remove Widget**.
+2. In FuelRings **Settings**, turn off **Launch at Login** and click **Quit** (if already deleted, remove it under **System Settings → General → Login Items &amp; Extensions**).
+3. From the repo root as the installing user (requires Swift 6 toolchain; no rebuild, signing cert, or `sudo` needed), preview first:
 
 ```bash
 ./scripts/uninstall_app.sh --dry-run --purge
 ```
 
-Check the path, bundle ID and App Group. **Choose one** command below. The default path is `/Applications/FuelRings.app`. For a custom install, prefix every command with the original path, for example `DEST_APP="$HOME/Applications/FuelRings.app"`.
+Verify the reported path, bundle ID, and App Group, then run **one** of the following (prefix `DEST_APP="$HOME/Applications/FuelRings.app"` if installed outside `/Applications/FuelRings.app`):
 
 | Goal | Command |
 | --- | --- |
-| Remove the app and keep settings and data for a reinstall | `./scripts/uninstall_app.sh --apply` |
-| Also clear this user's preferences and known local data | `./scripts/uninstall_app.sh --apply --purge` |
+| Remove app only (keep settings &amp; data for reinstall) | `./scripts/uninstall_app.sh --apply` |
+| Remove app and clear preferences + known local data | `./scripts/uninstall_app.sh --apply --purge` |
 
-The script checks the app and embedded extension, requests widget and app unregistration by path, then moves the app to the Trash. **`--purge` permanently clears preferences** and moves caches, HTTP storage, saved window state, the widget container and five App Group files to the Trash (`snapshot.json`, `demo_snapshot.json`, `refresh.trigger`, `manual_sync_completed.txt`, `small_page.txt`). Other copies with the same identifiers share this data. Review the Trash before deleting those items. Adding `--permanent` with `--apply` deletes listed files immediately. The script never falls back to permanent deletion.
-
-Other shared files, `~/.config/fuel-rings/`, provider credentials, Keychain items, source and build copies are preserved. If you set a separate `FUELRINGS_APP_GROUP_ID`, inspect that group separately before removing any shared data.
-
-To remove phone data too, clear the Bark URL in Settings before uninstalling and delete the exported snapshot from iCloud Drive. The uninstaller leaves Keychain and iCloud Drive alone. [Remove cached readings on the iPhone](extras/ios-scriptable/README.md) separately.
-
-**Already removed the app?** Find the original `TEAMID.prefix.shared` in the preview or in `~/Library/Group Containers/`. Replace the example IDs and preview below. If the group has no team prefix, set `DEVELOPMENT_TEAM=""`. Append `--apply` to the same command only after checking that no other copy uses the data.
+- Unregisters widgets and app by path and moves the app to Trash. `--purge` permanently clears preferences and moves caches, HTTP storage, saved window state, widget container, and five App Group files (`snapshot.json`, `demo_snapshot.json`, `refresh.trigger`, `manual_sync_completed.txt`, `small_page.txt`) to Trash. Add `--permanent` with `--apply` to delete immediately instead of trashing.
+- Preserves other shared files, `~/.config/fuel-rings/`, provider credentials, Keychain entries, source code, and build folders. If you set a custom `FUELRINGS_APP_GROUP_ID`, inspect it separately.
+- Clear Bark URL in Settings before uninstalling and manually remove the exported file in iCloud Drive + [iPhone Scriptable caches](extras/ios-scriptable/README.md) if retiring iPhone sync too.
+- **Already deleted the app?** Find `<YOUR_TEAM_ID>.<prefix>.shared` in `~/Library/Group Containers/` (set `DEVELOPMENT_TEAM=""` if unprefixed), preview, verify no other copy uses it, then re-run with `--apply`:
 
 ```bash
 DEVELOPMENT_TEAM="<YOUR_TEAM_ID>" BUNDLE_ID_PREFIX=com.fuelrings ./scripts/uninstall_app.sh --purge --data-only
 ```
 
-**Verify the result.** Exit code `0` means preview, completion or no app at the selected path. Read the output. Code `1` means the script stopped. Check the reported path, signature and permissions. Code `2` means cleanup needs review. Completed steps are not rolled back. Preview again and check Login Items and the widget gallery. If FuelRings still appears, look for other app copies in `dist/`, `.build/xcode/` and Xcode DerivedData. Trash only unwanted copies and sign out of macOS and back in.
+- **Exit codes:** `0` = preview / completed / app not present; `1` = aborted cleanly (check path/signature/permissions); `2` = cleanup needs manual review (check Login Items, widget gallery, and remove stray copies in `dist/`, `.build/xcode/`, or Xcode DerivedData, then re-login).
 
-## Privacy & Local Audit
+</details>
 
-FuelRings has no telemetry or proxy server. Usage requests go directly to the providers below. The app and WidgetKit share quota readings and settings-related display data through a local App Group. The credential files below are read for authentication and the app leaves them intact.
+<details>
+<summary><strong>Troubleshooting FAQ &amp; Local Development Tests</strong></summary>
 
-| Component | Local access | Network | Source |
-| --- | --- | --- | --- |
-| Antigravity for Claude and Gemini | Reads `~/.config/fuel-rings/antigravity.json` if present, then tries `AGY_PATH` or the installed `agy` executable with `-p "/usage" --output-format json`. For direct OAuth fallback, reads `ANTIGRAVITY_OAUTH_TOKEN` or `~/.gemini/oauth_creds.json`. | Direct requests use `cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.googleapis.com`. The installed CLI manages its own connection. | [AntigravityQuotaProvider.swift](Sources/FuelRingsCore/Providers/AntigravityQuotaProvider.swift) |
-| Claude Code | Reads `CLAUDE_CODE_OAUTH_TOKEN` or `~/.claude/.credentials.json`. The `Claude Code-credentials` Keychain lookup is available only when **Claude Code** is explicitly selected as the source. | `api.anthropic.com/api/oauth/usage` (experimental OAuth endpoint). | [ClaudeCodeQuotaProvider.swift](Sources/FuelRingsCore/Providers/ClaudeCodeQuotaProvider.swift) |
-| OpenAI Codex | Reads `~/.codex/auth.json`, or the file pointed to by `CODEX_AUTH_PATH`. The signed-in account ID is included when available. | `chatgpt.com/backend-api/wham/usage` (internal endpoint). | [CodexQuotaProvider.swift](Sources/FuelRingsCore/Providers/CodexQuotaProvider.swift) |
-| Activity refresh | Checks modification times for Codex history and SQLite files, Claude credentials and projects, Antigravity CLI conversations and logs, and the Antigravity desktop app's `DIPS-wal`. The watcher checks file metadata only. | None. | [ActivityWatcher.swift](Sources/FuelRingsApp/ActivityWatcher.swift) |
-| App and widgets | UserDefaults stores settings. Real and Demo readings use separate App Group files. The widget requests refreshes through local files. | None. | [SettingsStore](Sources/FuelRingsCore/SettingsStore.swift) · [SharedSnapshotStore](Sources/FuelRingsCore/SharedSnapshotStore.swift) |
-| iCloud Drive (optional) | Exports active providers, windows, percentages, timestamps, status text, language and appearance. Excludes provider credentials, account IDs and Bark URLs. | Apple iCloud Drive when enabled. | [ICloudMirrorStore](Sources/FuelRingsCore/ICloudMirrorStore.swift) · [Scriptable](extras/ios-scriptable/FuelRings.js) |
-| iPhone (Scriptable) | Last readings and theme in `fuelrings_last_readings.json` and `fuelrings_ios_theme.json`. | Local to the phone. | [Scriptable](extras/ios-scriptable/FuelRings.js) |
-| Bark (optional) | The Mac stores the endpoint in Keychain. An older saved address is removed from preferences after successful migration. | Alert title, body and group go to your HTTPS endpoint when enabled or tested. | [BarkKeychain](Sources/FuelRingsApp/BarkKeychain.swift) · [BarkPushNotifier](Sources/FuelRingsCore/BarkPushNotifier.swift) |
+<br />
 
-## Troubleshooting FAQ
+**Why does my Mac show Stale or `--`?**
+A temporary fetch failure keeps the last verified reading visible for up to 30 minutes. Credential changes, auth errors, or expired windows clear the cached balance (`--` means unknown).
 
-**Why does my Mac show Stale or `--`?** A temporary failure can leave the last verified reading visible for up to 30 minutes. A changed credential, an authentication rejection or an expired reading clears that cached value. `--` means the value is unknown.
+**What do `As of` and `Pending` mean on iPhone?**
+`As of` stamps an older retained reading when offline or mid-sync; `Pending` means that window crossed its reset boundary and is waiting for a fresh reading from your Mac.
 
-**What does As of mean on iPhone?** The time marks an older reading. A window marked **Pending** needs a new Mac reading before showing a balance.
+**Why hasn't the desktop widget updated right after clicking Refresh?**
+Keep the FuelRings Mac app running. The top-right sync glyph signals the host app to fetch immediately; macOS controls exact WidgetKit timeline paint timing. Demo Mode isolates data and disables alerts and iCloud writes.
 
-**Why hasn’t the widget refreshed?** Keep FuelRings running on your Mac. The top-right button asks it to fetch readings. macOS schedules the actual widget update. Demo uses separate data and skips alerts and iCloud writes.
+**Why doesn't FuelRings appear in the desktop widget gallery?**
+Run `./scripts/build_app.sh && ./scripts/install_app.sh` from the repo root so both app and WidgetKit extension share your local Apple Development signature, then reopen **Edit Widgets**.
 
-**Why is the widget missing from the desktop gallery?** Run the signed build and installer from the repository root, then open **Edit Widgets** again. The local Apple Development certificate signs both the app and the embedded extension.
+**My menu bar is crowded or blocked by the notch — how do I open Settings?**
+Click anywhere on a desktop widget outside its top-right sync button, or launch **FuelRings** via Spotlight (`⌘+Space`) to open the draggable standalone window. You can hide the menu bar icon in **Settings**.
 
-**My menu bar is crowded or blocked by the MacBook notch — how do I open settings?** Click any FuelRings desktop widget body (outside the top-right sync button) or open **FuelRings** from Spotlight (`⌘+Space`) to summon the standalone draggable control window. You can also turn off **Show Menu Bar Icon** under **Settings** to save menu bar space.
+**Why is Claude Auto still reading from Antigravity?**
+`Auto` prefers fresh Antigravity Claude balances when present, falling back to Claude Code local credentials or environment tokens. Select **Claude Code** explicitly in **Settings** to enable Keychain credential lookup.
 
-**Why does a provider show no readings?** Open **Overview** to see the provider diagnostic. For Antigravity, check that the installed `agy` can run `/usage`, or select its executable under **Settings**. For Claude Code or Codex, sign in again in that provider's CLI and refresh FuelRings.
-
-**Why does Claude Auto still show Antigravity?** Auto uses fresh Antigravity Claude readings when available. Otherwise it tries Claude Code with its local credential file or environment token. Select **Claude Code** under **Settings** to enable its Keychain fallback.
-
-**How can I try both ring layouts without signing in to a provider?** Turn on **Demo Mode** in Settings, or use the offline rendering command below.
-
-## Tests and offline preview
-
-Only the iPhone script tests require Node.js 20 or later. They use simulated files and need no account.
+**Automated Tests &amp; Offline Rendering Preview** *(Node.js 20+ required only for `ios_sync.test.js`)*:
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --disable-sandbox
@@ -161,4 +248,10 @@ swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg light --r
 swift run --disable-sandbox FuelRingsSnapshotCLI --demo --lang en --bg custom --theme sunset --ring-style concentric --popover-preview /tmp/fuelrings-en.png
 ```
 
-Released under the [MIT License](LICENSE).
+</details>
+
+<br />
+
+<div align="center">
+  <sub>Released under the <a href="LICENSE">MIT License</a> · Found a bug or visual polish idea? <a href="https://github.com/Yiming-YY/FuelRings/issues">Open an Issue</a></sub>
+</div>
