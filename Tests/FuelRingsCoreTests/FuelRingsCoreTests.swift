@@ -1907,4 +1907,55 @@ final class FuelRingsCoreTests: XCTestCase {
         XCTAssertEqual(json["body"], "Claude 5h 仅剩 15%")
         XCTAssertEqual(json["group"], "FuelRings")
     }
+
+    func testCodexFiveHourExhaustionKeepsPercentagesAndResetTimes() throws {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let shortReset = now.addingTimeInterval(3 * 3600)
+        let weekReset = now.addingTimeInterval(4 * 86_400)
+
+        let exhausted5h = QuotaSnapshot(
+            readings: [
+                .codex5h: RingReading(id: .codex5h, remainingFraction: 0.0, resetAt: shortReset),
+                .codex7d: RingReading(id: .codex7d, remainingFraction: 0.64, resetAt: weekReset),
+            ],
+            diagnostics: [],
+            fetchedAt: now,
+            codexExtras: CodexExtras(planType: "plus", isAllowed: false, limitReached: true)
+        )
+
+        XCTAssertFalse(exhausted5h.isProviderRestricted(for: .codex))
+        XCTAssertNil(exhausted5h.windowBlockReason(for: .codex5h))
+        XCTAssertNil(exhausted5h.windowBlockReason(for: .codex7d))
+        XCTAssertEqual(
+            exhausted5h.reading(for: .codex5h).displayText(
+                blockedBy: exhausted5h.windowBlockReason(for: .codex5h),
+                language: .zhHans
+            ),
+            "0%"
+        )
+        XCTAssertEqual(
+            exhausted5h.reading(for: .codex7d).displayFraction(
+                blockedBy: exhausted5h.windowBlockReason(for: .codex7d)
+            ),
+            0.64
+        )
+
+        let mirror = MobileMirrorSnapshot(snapshot: exhausted5h, isDemo: false)
+        let codexMirror = try XCTUnwrap(mirror.providers.first(where: { $0.id == "codex" }))
+        XCTAssertEqual(codexMirror.windows.map(\.blockReason), [nil, nil])
+
+        let externallyBlocked = QuotaSnapshot(
+            readings: [
+                .codex5h: RingReading(id: .codex5h, remainingFraction: 0.80, resetAt: shortReset),
+                .codex7d: RingReading(id: .codex7d, remainingFraction: 0.64, resetAt: weekReset),
+            ],
+            diagnostics: [],
+            fetchedAt: now,
+            codexExtras: CodexExtras(planType: "plus", isAllowed: false, limitReached: true)
+        )
+
+        XCTAssertTrue(externallyBlocked.isProviderRestricted(for: .codex))
+        XCTAssertEqual(externallyBlocked.windowBlockReason(for: .codex5h), .accountRestricted)
+        XCTAssertEqual(externallyBlocked.windowBlockReason(for: .codex7d), .accountRestricted)
+    }
 }

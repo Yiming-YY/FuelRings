@@ -711,9 +711,20 @@ public struct QuotaSnapshot: Equatable, Codable, Sendable {
         return visible.isEmpty ? candidates : visible
     }
 
+    private func hasExhaustedVisibleWindow(for category: RingCategory) -> Bool {
+        visibleWindowIDs(for: category).contains { id in
+            let r = reading(for: id)
+            return !r.isNotApplicable && r.remainingFraction == 0
+        }
+    }
+
     public func isProviderRestricted(for category: RingCategory) -> Bool {
         guard category == .codex, let extras = codexExtras else { return false }
-        return extras.isAllowed == false || extras.limitReached == true
+        guard extras.isAllowed == false || extras.limitReached == true else { return false }
+        // ChatGPT's wham/usage endpoint sets allowed=false & limit_reached=true whenever a normal
+        // 5h or 7d window hits 0%. Only classify as an account-level restriction when no visible
+        // window is itself exhausted.
+        return !hasExhaustedVisibleWindow(for: category)
     }
 
     public func windowBlockReason(for id: RingID) -> QuotaWindowRestriction? {
