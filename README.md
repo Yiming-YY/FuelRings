@@ -30,12 +30,10 @@
 <br />
 
 <p>
-  <img src="docs/assets/widget-concentric.png" width="408" alt="FuelRings Medium desktop widget comparing Claude, Gemini, and Codex in concentric rings" />
-  &nbsp;&nbsp;
-  <img src="docs/assets/widget-small.png" width="220" alt="FuelRings Small desktop widget for Claude" />
+  <img src="docs/assets/hero-light-en.png" width="760" alt="FuelRings Apple Calendar Light desktop widgets — Medium three-provider view and Small single-provider view" />
 </p>
 
-<sub>Live WidgetKit desktop widgets · Build <code>v1.8.2</code> from source &amp; sign with a free Apple ID</sub>
+<sub>Live WidgetKit desktop widgets · Apple Calendar Light surface (Demo data) · Build <code>v1.8.2</code> from source &amp; sign with a free Apple ID</sub>
 
 </div>
 
@@ -46,9 +44,9 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-light-concentric.png" width="260" alt="Light mode widget with concentric rings" /><br />
-      <strong>Apple Calendar Light</strong><br />
-      <sub>Crisp white surface for bright wallpapers, paired with concentric 5h &amp; 7d rings.</sub>
+      <img src="docs/assets/widget-concentric.png" width="260" alt="Custom color Twilight Plum widget with concentric rings" /><br />
+      <strong>Custom Color Surfaces</strong><br />
+      <sub>Dial any desktop tint from the color wheel, shown here in Twilight Plum.</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/widget-grid.png" width="260" alt="Dark mode widget with individual window rings" /><br />

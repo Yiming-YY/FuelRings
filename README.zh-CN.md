@@ -30,12 +30,10 @@
 <br />
 
 <p>
-  <img src="docs/assets/widget-concentric-zh.png" width="408" alt="FuelRings 中号桌面小组件，同心双环对比 Claude、Gemini 与 Codex 额度" />
-  &nbsp;&nbsp;
-  <img src="docs/assets/widget-small-zh.png" width="220" alt="FuelRings 小号桌面小组件，单独聚焦 Claude 额度" />
+  <img src="docs/assets/hero-light-zh.png" width="760" alt="FuelRings 原生纯白主题桌面小组件 —— 中号三家同心对比与小号单厂聚焦" />
 </p>
 
-<sub>原生 WidgetKit 桌面小组件 · <code>v1.8.2</code> 从源码构建，使用免费 Apple ID 即可本地签名</sub>
+<sub>原生 WidgetKit 桌面小组件 · Apple 日历纯白浅色材质（演示数据） · <code>v1.8.2</code> 源码构建，免费 Apple ID 即可本地签名</sub>
 
 </div>
 
@@ -46,9 +44,9 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-light-concentric-zh.png" width="260" alt="浅色模式同心双环桌面小组件" /><br />
-      <strong>原生浅色材质</strong><br />
-      <sub>参考 Apple 日历的纯净浅色底板，搭配明亮壁纸依然清晰通透。</sub>
+      <img src="docs/assets/widget-concentric-zh.png" width="260" alt="自定义暮光紫配色同心双环桌面小组件" /><br />
+      <strong>自定义色彩底板</strong><br />
+      <sub>通过色轮调出契合壁纸的专属氛围底色（图示：暮光紫）。</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/widget-grid-zh.png" width="260" alt="深色模式独立圆环桌面小组件" /><br />

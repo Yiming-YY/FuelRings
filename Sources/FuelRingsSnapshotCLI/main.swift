@@ -36,6 +36,8 @@ private func runSnapshotCLI() async -> Int32 {
     var theme: WidgetTheme = .weatherSlate
     var customHex: String?
     var snapshotPath: String?
+    var heroBannerPath: String?
+    var hideDemoBadge = false
     var palettePreviewPath: String?
     var popoverPreviewPath: String?
     var popoverTab: PopoverTab = .overview
@@ -90,6 +92,13 @@ private func runSnapshotCLI() async -> Int32 {
                 snapshotPath = args[idx + 1]
                 idx += 1
             }
+        case "--hero-banner":
+            if idx + 1 < args.count {
+                heroBannerPath = args[idx + 1]
+                idx += 1
+            }
+        case "--hide-demo-badge":
+            hideDemoBadge = true
         case "--palette-preview":
             if idx + 1 < args.count {
                 palettePreviewPath = args[idx + 1]
@@ -206,6 +215,22 @@ private func runSnapshotCLI() async -> Int32 {
 
     let aggregator = QuotaAggregator()
     let snapshot = await aggregator.refresh(settings: settings, now: Date())
+    let renderSnapshot = hideDemoBadge
+        ? QuotaSnapshot(
+            readings: snapshot.readings,
+            diagnostics: snapshot.diagnostics,
+            fetchedAt: snapshot.fetchedAt,
+            isDemo: false,
+            theme: snapshot.theme,
+            backgroundMode: snapshot.backgroundMode,
+            customColor: snapshot.customColor,
+            ringStyle: snapshot.ringStyle,
+            visibleCategories: snapshot.visibleCategories,
+            codexExtras: snapshot.codexExtras,
+            language: snapshot.language,
+            resetTimeDisplayMode: snapshot.resetTimeDisplayMode
+        )
+        : snapshot
 
     for diag in snapshot.diagnostics {
         print(diag.shortSummary)
@@ -281,24 +306,24 @@ private func runSnapshotCLI() async -> Int32 {
         let size = layout.idealSize
         let cardContent: AnyView
         if layout == .small {
-            let cats = snapshot.activeCategories
+            let cats = renderSnapshot.activeCategories
             let targetCategory = cats[smallPageIndex % max(cats.count, 1)]
             cardContent = AnyView(
                 QuotaSmallWidgetCanvasView(
-                    snapshot: snapshot,
+                    snapshot: renderSnapshot,
                     category: targetCategory,
-                    now: snapshot.fetchedAt,
-                    isDemo: settings.demoMode,
+                    now: renderSnapshot.fetchedAt,
+                    isDemo: settings.demoMode && !hideDemoBadge,
                     systemColorSchemeOverride: systemSchemeOverride
                 )
             )
         } else {
             cardContent = AnyView(
                 FuelRingsWidgetCanvasView(
-                    snapshot: snapshot,
-                    now: snapshot.fetchedAt,
+                    snapshot: renderSnapshot,
+                    now: renderSnapshot.fetchedAt,
                     layout: layout,
-                    isDemo: settings.demoMode,
+                    isDemo: settings.demoMode && !hideDemoBadge,
                     systemColorSchemeOverride: systemSchemeOverride
                 )
             )
@@ -346,6 +371,147 @@ private func runSnapshotCLI() async -> Int32 {
         }
 
         let status = renderViewToPNG(preview, to: snapshotPath)
+        if status != 0 { return status }
+    }
+
+    if let heroBannerPath {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+
+        let cats = renderSnapshot.activeCategories
+        let targetCategory = cats[smallPageIndex % max(cats.count, 1)]
+        let mediumSize = QuotaWidgetLayout.gridMedium.idealSize
+        let smallSize = QuotaWidgetLayout.small.idealSize
+        let showDemo = settings.demoMode && !hideDemoBadge
+        let isLightCard = WidgetSurfaceAppearance.resolve(
+            mode: renderSnapshot.backgroundMode,
+            systemColorScheme: systemSchemeOverride,
+            customColor: renderSnapshot.resolvedThemeColor
+        ).isLightSurface
+
+        let mediumCard = FuelRingsWidgetCanvasView(
+            snapshot: renderSnapshot,
+            now: renderSnapshot.fetchedAt,
+            layout: .gridMedium,
+            isDemo: showDemo,
+            systemColorSchemeOverride: systemSchemeOverride
+        )
+        .frame(width: mediumSize.width, height: mediumSize.height)
+        .background(
+            QuotaWidgetThemeBackground(
+                mode: renderSnapshot.backgroundMode,
+                customColor: renderSnapshot.resolvedThemeColor,
+                systemColorScheme: systemSchemeOverride
+            )
+        )
+        .containerShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(
+                    isLightCard ? Color.white.opacity(0.88) : Color.white.opacity(0.14),
+                    lineWidth: 0.75
+                )
+        )
+        .shadow(
+            color: Color(red: 0.08, green: 0.14, blue: 0.28).opacity(isLightCard ? 0.09 : 0.34),
+            radius: 22,
+            x: 0,
+            y: 12
+        )
+        .shadow(
+            color: Color(red: 0.08, green: 0.14, blue: 0.28).opacity(isLightCard ? 0.06 : 0.20),
+            radius: 5,
+            x: 0,
+            y: 2
+        )
+        .environment(\.colorScheme, systemSchemeOverride)
+
+        let smallCard = QuotaSmallWidgetCanvasView(
+            snapshot: renderSnapshot,
+            category: targetCategory,
+            now: renderSnapshot.fetchedAt,
+            isDemo: showDemo,
+            systemColorSchemeOverride: systemSchemeOverride
+        )
+        .frame(width: smallSize.width, height: smallSize.height)
+        .background(
+            QuotaWidgetThemeBackground(
+                mode: renderSnapshot.backgroundMode,
+                customColor: renderSnapshot.resolvedThemeColor,
+                systemColorScheme: systemSchemeOverride
+            )
+        )
+        .containerShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(
+                    isLightCard ? Color.white.opacity(0.88) : Color.white.opacity(0.14),
+                    lineWidth: 0.75
+                )
+        )
+        .shadow(
+            color: Color(red: 0.08, green: 0.14, blue: 0.28).opacity(isLightCard ? 0.09 : 0.34),
+            radius: 22,
+            x: 0,
+            y: 12
+        )
+        .shadow(
+            color: Color(red: 0.08, green: 0.14, blue: 0.28).opacity(isLightCard ? 0.06 : 0.20),
+            radius: 5,
+            x: 0,
+            y: 2
+        )
+        .environment(\.colorScheme, systemSchemeOverride)
+
+        let heroStage = HStack(spacing: 22) {
+            mediumCard
+            smallCard
+        }
+        .padding(.horizontal, 44)
+        .padding(.vertical, 34)
+        .background(
+            ZStack {
+                LinearGradient(
+                    colors: isLightCard
+                        ? [
+                            Color(red: 0.93, green: 0.95, blue: 0.985),
+                            Color(red: 0.90, green: 0.93, blue: 0.975),
+                            Color(red: 0.945, green: 0.925, blue: 0.965)
+                        ]
+                        : [
+                            Color(red: 0.18, green: 0.24, blue: 0.34),
+                            Color(red: 0.26, green: 0.20, blue: 0.32),
+                            Color(red: 0.12, green: 0.16, blue: 0.24)
+                        ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                if isLightCard {
+                    RadialGradient(
+                        colors: [Color(red: 1.0, green: 0.78, blue: 0.68).opacity(0.16), .clear],
+                        center: .topLeading,
+                        startRadius: 0,
+                        endRadius: 340
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 0.52, green: 0.78, blue: 1.0).opacity(0.16), .clear],
+                        center: .bottomTrailing,
+                        startRadius: 0,
+                        endRadius: 360
+                    )
+                }
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.75)
+        )
+
+        let status = renderViewToPNG(heroStage, to: heroBannerPath)
         if status != 0 { return status }
     }
 

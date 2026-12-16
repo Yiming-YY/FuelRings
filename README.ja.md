@@ -30,12 +30,10 @@
 <br />
 
 <p>
-  <img src="docs/assets/widget-concentric-ja.png" width="408" alt="FuelRings 中サイズウィジェット：同心二重リングで Claude・Gemini・Codex を比較" />
-  &nbsp;&nbsp;
-  <img src="docs/assets/widget-small-ja.png" width="220" alt="FuelRings 小サイズウィジェット：Claude の単体表示" />
+  <img src="docs/assets/hero-light-ja.png" width="760" alt="FuelRings 純正ライトテーマのデスクトップウィジェット — 中サイズ 3 社表示と小サイズ単体表示" />
 </p>
 
-<sub>ネイティブ WidgetKit ウィジェット · <code>v1.8.2</code> をソースからビルドし、無料 Apple ID でローカル署名可能</sub>
+<sub>ネイティブ WidgetKit ウィジェット · 純正ライトサーフェス（デモデータ） · <code>v1.8.2</code> をソースビルド＆無料 Apple ID でローカル署名</sub>
 
 </div>
 
@@ -46,9 +44,9 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-light-concentric-ja.png" width="260" alt="ライトモードの同心二重リングウィジェット" /><br />
-      <strong>純正ライトサーフェス</strong><br />
-      <sub>Apple カレンダー譲りのクリーンな白背景。明るい壁紙でもくっきり映えます。</sub>
+      <img src="docs/assets/widget-concentric-ja.png" width="260" alt="カスタムカラーのトワイライトプラム背景・同心二重リングウィジェット" /><br />
+      <strong>カスタムカラー背景</strong><br />
+      <sub>カラーホイールで壁紙に馴染む色味を自由に作成（表示：トワイライトプラム）。</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/widget-grid-ja.png" width="260" alt="ダークモードの個別リングウィジェット" /><br />
