@@ -852,7 +852,7 @@ private final class StandaloneControlWindow: NSWindow {
         title = "FuelRings"
         titlebarAppearsTransparent = true
         titleVisibility = .hidden
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = false
         isOpaque = false
         backgroundColor = .clear
         appearance = NSAppearance(named: .darkAqua)
