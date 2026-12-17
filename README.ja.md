@@ -19,6 +19,7 @@
 
 <p>
   <sub>
+    <a href="#プロモーション動画">動画</a> ·
     <a href="#ショーケース">ショーケース</a> ·
     <a href="#主な特徴">主な特徴</a> ·
     <a href="#クイックスタート">ビルドと導入</a> ·
@@ -30,7 +31,7 @@
 <br />
 
 <p>
-  <img src="docs/assets/hero-light-ja.png" width="760" alt="FuelRings 純正ライトテーマのデスクトップウィジェット — 中サイズ 3 社表示と小サイズ単体表示" />
+  <img src="docs/assets/hero-light-ja.png" width="820" alt="FuelRings 純正ライトテーマのデスクトップウィジェット — 中サイズ 3 社表示と小サイズ単体表示" />
 </p>
 
 <sub>ネイティブ WidgetKit ウィジェット · 純正ライトサーフェス（デモデータ） · <code>v1.8.2</code> をソースビルド＆無料 Apple ID でローカル署名</sub>
@@ -39,22 +40,36 @@
 
 <br />
 
+## プロモーション動画
+
+<p>
+  <sub>29 秒 · 1080p60 — 同心／個別リング切替、カラーホイール配色、Mac から iPhone へのシームレス連携を一挙紹介。<em>（現在は中国語版を先行公開中、英語版も近日公開予定）</em></sub>
+</p>
+
+https://github.com/user-attachments/assets/91809005-7a62-4fb3-8e5e-5ccee4cc9eec
+
+<br />
+
 ## ショーケース
+
+<p>
+  <sub>どんな壁紙にも自然に溶け込む設計 — 純正ライト、ダーク、そして好みの色味まで。</sub>
+</p>
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-concentric-ja.png" width="260" alt="カスタムカラーのトワイライトプラム背景・同心二重リングウィジェット" /><br />
+      <img src="docs/assets/widget-concentric-ja.png" width="280" alt="カスタムカラーのトワイライトプラム背景・同心二重リングウィジェット" /><br />
       <strong>カスタムカラー背景</strong><br />
       <sub>カラーホイールで壁紙に馴染む色味を自由に作成（表示：トワイライトプラム）。</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-grid-ja.png" width="260" alt="ダークモードの個別リングウィジェット" /><br />
+      <img src="docs/assets/widget-grid-ja.png" width="280" alt="ダークモードの個別リングウィジェット" /><br />
       <strong>個別リングレイアウト</strong><br />
       <sub>5 時間枠と 7 日枠を 2 段の独立ゲージに並べて直感的に見比べられます。</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-single-ja.png" width="260" alt="Codex リセット券を表示する単体中サイズウィジェット" /><br />
+      <img src="docs/assets/widget-single-ja.png" width="280" alt="Codex リセット券を表示する単体中サイズウィジェット" /><br />
       <strong>単体プロバイダー表示</strong><br />
       <sub>1 サービスのみ有効時は横並びで大きく表示し、プランやリセット券にも対応。</sub>
     </td>
@@ -63,7 +78,8 @@
 
 <div align="center">
   <br />
-  <img src="docs/assets/menu-bar.png" width="460" alt="ライト／ダーク両対応のメニューバーアイコンと残量低下オレンジドット" /><br />
+  <img src="docs/assets/menu-bar.png" width="500" alt="ライト／ダーク両対応のメニューバーアイコンと残量低下オレンジドット" /><br />
+  <strong>メニューバー常駐アイコン</strong><br />
   <sub>メニューバーとウィジェットで統一されたモノクロ炎アイコン。<strong>警告ドット</strong>をオンにすると残量低下時に右上に点が付きます。</sub>
   <br /><br />
 </div>
@@ -71,12 +87,12 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/assets/overview-twilight-ja.png" width="330" alt="日本語表示の FuelRings 概要パネル（トワイライトテーマ）" /><br />
+      <img src="docs/assets/overview-twilight-ja.png" width="360" alt="日本語表示の FuelRings 概要パネル（トワイライトテーマ）" /><br />
       <strong>メニューバー ＆ 独立ウィンドウ</strong><br />
       <sub>リアルタイムプレビュー、診断メッセージ、手動同期に加え、ウィジェットからも直接開けます。</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/assets/palette-picker-ja.png" width="330" alt="リングスタイル・背景モード・カラーホイールを備えた外観タブ" /><br />
+      <img src="docs/assets/palette-picker-ja.png" width="360" alt="リングスタイル・背景モード・カラーホイールを備えた外観タブ" /><br />
       <strong>外観とカラーホイール</strong><br />
       <sub>同心 / 個別リング、自動・ライト・ダーク・カスタム配色をその場で調整。</sub>
     </td>

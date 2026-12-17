@@ -19,6 +19,7 @@
 
 <p>
   <sub>
+    <a href="#product-film">Film</a> ·
     <a href="#showcase">Showcase</a> ·
     <a href="#features">Features</a> ·
     <a href="#quick-start">Quick Start</a> ·
@@ -30,7 +31,7 @@
 <br />
 
 <p>
-  <img src="docs/assets/hero-light-en.png" width="760" alt="FuelRings Apple Calendar Light desktop widgets — Medium three-provider view and Small single-provider view" />
+  <img src="docs/assets/hero-light-en.png" width="820" alt="FuelRings Apple Calendar Light desktop widgets — Medium three-provider view and Small single-provider view" />
 </p>
 
 <sub>Live WidgetKit desktop widgets · Apple Calendar Light surface (Demo data) · Build <code>v1.8.2</code> from source &amp; sign with a free Apple ID</sub>
@@ -39,22 +40,36 @@
 
 <br />
 
+## Product Film
+
+<p>
+  <sub>29 seconds · 1080p60 — Concentric to individual rings, live color wheel, and seamless Mac-to-iPhone sync. <em>(Chinese captions featured first; English edition coming soon.)</em></sub>
+</p>
+
+https://github.com/user-attachments/assets/91809005-7a62-4fb3-8e5e-5ccee4cc9eec
+
+<br />
+
 ## Showcase
+
+<p>
+  <sub>Crafted to feel native on any desktop wallpaper — Apple Calendar Light, Dark, or dialed to your exact hue.</sub>
+</p>
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-concentric.png" width="260" alt="Custom color Twilight Plum widget with concentric rings" /><br />
+      <img src="docs/assets/widget-concentric.png" width="280" alt="Custom color Twilight Plum widget with concentric rings" /><br />
       <strong>Custom Color Surfaces</strong><br />
       <sub>Dial any desktop tint from the color wheel, shown here in Twilight Plum.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-grid.png" width="260" alt="Dark mode widget with individual window rings" /><br />
+      <img src="docs/assets/widget-grid.png" width="280" alt="Dark mode widget with individual window rings" /><br />
       <strong>Individual Window Rings</strong><br />
       <sub>Prefer separate gauges? Split 5h and weekly windows into a 2-row grid.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-single.png" width="260" alt="Single-provider Medium widget showing Codex reset credits" /><br />
+      <img src="docs/assets/widget-single.png" width="280" alt="Single-provider Medium widget showing Codex reset credits" /><br />
       <strong>Single-Provider Focus</strong><br />
       <sub>Clean side-by-side rings with plan tier &amp; reset credit badges when available.</sub>
     </td>
@@ -63,7 +78,8 @@
 
 <div align="center">
   <br />
-  <img src="docs/assets/menu-bar.png" width="460" alt="FuelRings menu bar item in light and dark mode with optional low-quota alert dot" /><br />
+  <img src="docs/assets/menu-bar.png" width="500" alt="FuelRings menu bar item in light and dark mode with optional low-quota alert dot" /><br />
+  <strong>Unified Menu Bar Presence</strong><br />
   <sub>Unified monochrome twin-tip flame mark in Light &amp; Dark menu bars, with optional <strong>Alert Dot</strong> when quota drops.</sub>
   <br /><br />
 </div>
@@ -71,12 +87,12 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/assets/overview-twilight-en.png" width="330" alt="FuelRings menu bar overview in English using the Twilight Plum theme" /><br />
+      <img src="docs/assets/overview-twilight-en.png" width="360" alt="FuelRings menu bar overview in English using the Twilight Plum theme" /><br />
       <strong>Control Center Overview</strong><br />
       <sub>Live multi-provider preview, manual sync, diagnostics, and one-click refresh.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/assets/palette-picker.png" width="330" alt="Style tab showing ring layouts, Auto/Light/Dark/Custom surfaces, and color wheel" /><br />
+      <img src="docs/assets/palette-picker.png" width="360" alt="Style tab showing ring layouts, Auto/Light/Dark/Custom surfaces, and color wheel" /><br />
       <strong>Style &amp; Custom Surface</strong><br />
       <sub>Switch Concentric vs. Individual rings, Auto/Light/Dark, or dial any desktop tint.</sub>
     </td>

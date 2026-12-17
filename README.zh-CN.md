@@ -19,6 +19,7 @@
 
 <p>
   <sub>
+    <a href="#产品宣传片">宣传片</a> ·
     <a href="#界面展示">界面展示</a> ·
     <a href="#核心特性">核心特性</a> ·
     <a href="#快速开始">快速开始</a> ·
@@ -30,7 +31,7 @@
 <br />
 
 <p>
-  <img src="docs/assets/hero-light-zh.png" width="760" alt="FuelRings 原生纯白主题桌面小组件 —— 中号三家同心对比与小号单厂聚焦" />
+  <img src="docs/assets/hero-light-zh.png" width="820" alt="FuelRings 原生纯白主题桌面小组件 —— 中号三家同心对比与小号单厂聚焦" />
 </p>
 
 <sub>原生 WidgetKit 桌面小组件 · Apple 日历纯白浅色材质（演示数据） · <code>v1.8.2</code> 源码构建，免费 Apple ID 即可本地签名</sub>
@@ -39,22 +40,36 @@
 
 <br />
 
+## 产品宣传片
+
+<p>
+  <sub>29 秒 · 1080p60 — 同心双环与独立环切换、自定义色轮取色，以及 Mac 到 iPhone 无缝同步一览。</sub>
+</p>
+
+https://github.com/user-attachments/assets/91809005-7a62-4fb3-8e5e-5ccee4cc9eec
+
+<br />
+
 ## 界面展示
+
+<p>
+  <sub>为每一张桌面壁纸而雕琢 —— 原生浅色、深色，或由色轮调出专属氛围底色。</sub>
+</p>
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-concentric-zh.png" width="260" alt="自定义暮光紫配色同心双环桌面小组件" /><br />
+      <img src="docs/assets/widget-concentric-zh.png" width="280" alt="自定义暮光紫配色同心双环桌面小组件" /><br />
       <strong>自定义色彩底板</strong><br />
       <sub>通过色轮调出契合壁纸的专属氛围底色（图示：暮光紫）。</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-grid-zh.png" width="260" alt="深色模式独立圆环桌面小组件" /><br />
+      <img src="docs/assets/widget-grid-zh.png" width="280" alt="深色模式独立圆环桌面小组件" /><br />
       <strong>独立双行圆环</strong><br />
       <sub>偏爱直观对比？一键将 5 小时与 7 天周期拆分为独立双行仪表。</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/widget-single-zh.png" width="260" alt="单厂商中号桌面小组件，展示 Codex 重置券状态" /><br />
+      <img src="docs/assets/widget-single-zh.png" width="280" alt="单厂商中号桌面小组件，展示 Codex 重置券状态" /><br />
       <strong>单服务聚焦视图</strong><br />
       <sub>仅开启一家厂商时自动横向展开，并在可用时展示套餐与重置券标识。</sub>
     </td>
@@ -63,7 +78,8 @@
 
 <div align="center">
   <br />
-  <img src="docs/assets/menu-bar.png" width="460" alt="浅色与深色菜单栏图标预览，右侧带低额度橙色提示点" /><br />
+  <img src="docs/assets/menu-bar.png" width="500" alt="浅色与深色菜单栏图标预览，右侧带低额度橙色提示点" /><br />
+  <strong>极简菜单栏常驻</strong><br />
   <sub>菜单栏与小组件统一采用双焰极简标志；开启<strong>告警小圆点</strong>后，额度偏低时右上角自动亮起橙点。</sub>
   <br /><br />
 </div>
@@ -71,12 +87,12 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/assets/overview-twilight-zh.png" width="330" alt="FuelRings 中文控制面板概览页，暮光紫自定义主题" /><br />
+      <img src="docs/assets/overview-twilight-zh.png" width="360" alt="FuelRings 中文控制面板概览页，暮光紫自定义主题" /><br />
       <strong>菜单栏与独立控制窗口</strong><br />
       <sub>实时预览双环状态、诊断来源异常、手动刷新，也支持从桌面小组件直接唤起。</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/assets/palette-picker-zh.png" width="330" alt="FuelRings 外观页，支持圆环样式、背景模式切换与色轮取色" /><br />
+      <img src="docs/assets/palette-picker-zh.png" width="360" alt="FuelRings 外观页，支持圆环样式、背景模式切换与色轮取色" /><br />
       <strong>外观与自定义色轮</strong><br />
       <sub>自由切换同心 / 独立环、跟随系统 / 浅色 / 深色，或用色轮调出贴合壁纸的专属底色。</sub>
     </td>
