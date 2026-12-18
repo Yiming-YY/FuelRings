@@ -549,6 +549,15 @@ public enum L10n {
         if raw == "agy /usage 返回格式无法解析" {
             return pick(raw, "Unrecognized agy /usage output format", "agy /usage の出力形式を解析できません", for: language)
         }
+        if raw == "网络离线，已跳过 agy 同步" {
+            return pick(raw, "Offline — skipped agy sync", "オフラインのため agy 同期をスキップしました", for: language)
+        }
+        if raw == "网络离线，已跳过同步" {
+            return pick(raw, "Offline — skipped sync", "オフラインのため同期をスキップしました", for: language)
+        }
+        if raw == "agy 未登录，请先在终端运行 agy login" {
+            return pick(raw, "Not signed in to agy. Run agy login in Terminal", "agy に未ログインです（ターミナルで agy login を実行）", for: language)
+        }
         return raw
     }
 }

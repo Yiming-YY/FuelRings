@@ -191,4 +191,140 @@ struct QuotaReliabilityTests {
             try BarkPushClient.makePushRequest(endpointURL: insecure, title: "test", body: "test")
         }
     }
+
+    @Test
+    func antigravitySkipsAgyWhenOfflineOrUnreachable() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("FuelRingsAgyOffline-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let marker = dir.appendingPathComponent("invoked.txt")
+        let fakeAgy = dir.appendingPathComponent("agy")
+        try Data("#!/bin/sh\ntouch \"\(marker.path)\"\nexit 0\n".utf8).write(to: fakeAgy)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeAgy.path)
+
+        let missing = dir.appendingPathComponent("missing.json").path
+        let offlineRes = await AntigravityQuotaProvider(isOAuthHostReachable: { true }).fetch(
+            agyPath: fakeAgy.path, oauthPath: missing, customJSONPath: missing, isNetworkOnline: false, now: now
+        )
+        #expect(!fm.fileExists(atPath: marker.path))
+        #expect(!offlineRes.status.invalidCredentials)
+        #expect(offlineRes.status.state == .error(message: "网络离线，已跳过 agy 同步"))
+
+        let unreachableRes = await AntigravityQuotaProvider(isOAuthHostReachable: { false }).fetch(
+            agyPath: fakeAgy.path, oauthPath: missing, customJSONPath: missing, isNetworkOnline: true, now: now
+        )
+        #expect(!fm.fileExists(atPath: marker.path))
+        #expect(!unreachableRes.status.invalidCredentials)
+        #expect(unreachableRes.status.state == .error(message: "网络离线，已跳过 agy 同步"))
+    }
+
+    @Test
+    func antigravityChecksStatusBeforePrintModeAndLogsToDevNull() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("FuelRingsAgyAuth-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let callsLog = dir.appendingPathComponent("calls.log")
+        let printMarker = dir.appendingPathComponent("print_invoked.txt")
+        let authFlag = dir.appendingPathComponent("signed_in")
+        let fakeAgy = dir.appendingPathComponent("agy")
+        let script = """
+        #!/bin/sh
+        printf '%s\\n' "$*" >> "\(callsLog.path)"
+        case " $* " in
+          *" login --status "*)
+            if [ -f "\(authFlag.path)" ]; then
+              echo "Signed in"
+              exit 0
+            fi
+            exit 1
+            ;;
+          *" -p "*)
+            touch "\(printMarker.path)"
+            printf '%s' '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","name":"Five Hour Limit Remaining","remaining_fraction":0.8},{"id":"gemini-weekly","name":"Weekly Limit Remaining","remaining_fraction":0.6}]}]}}}'
+            exit 0
+            ;;
+        esac
+        exit 1
+        """
+        try Data(script.utf8).write(to: fakeAgy)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeAgy.path)
+
+        let missing = dir.appendingPathComponent("missing.json").path
+        let provider = AntigravityQuotaProvider(isOAuthHostReachable: { true })
+
+        let signedOut = await provider.fetch(
+            agyPath: fakeAgy.path, oauthPath: missing, customJSONPath: missing, isNetworkOnline: true, now: now
+        )
+        #expect(!fm.fileExists(atPath: printMarker.path))
+        #expect(signedOut.status.invalidCredentials)
+        #expect(signedOut.status.state == .error(message: "agy 未登录，请先在终端运行 agy login"))
+        #expect(L10n.localizedDiagnosticMessage("agy 未登录，请先在终端运行 agy login", language: .en)
+            == "Not signed in to agy. Run agy login in Terminal")
+
+        try Data("1".utf8).write(to: authFlag)
+        let signedIn = await provider.fetch(
+            agyPath: fakeAgy.path, oauthPath: missing, customJSONPath: missing, isNetworkOnline: true, now: now
+        )
+        #expect(fm.fileExists(atPath: printMarker.path))
+        #expect(signedIn.readings[.gemini5h]?.remainingPercentageInt == 80)
+        #expect(signedIn.readings[.geminiWeekly]?.remainingPercentageInt == 60)
+
+        let recorded = try String(contentsOf: callsLog, encoding: .utf8)
+        #expect(recorded.contains("--log-file /dev/null login --status"))
+        #expect(recorded.contains("--log-file /dev/null -p /usage --output-format json"))
+    }
+
+    @Test
+    func aggregatorCooldownAndOfflinePreserveCache() async {
+        final class Counter: @unchecked Sendable {
+            var agCalls = 0
+            var codexCalls = 0
+        }
+        let counter = Counter()
+        let aggregator = QuotaAggregator(
+            fetchAntigravity: { _, online, time in
+                counter.agCalls += 1
+                if time == now {
+                    return ([.gemini5h: RingReading(id: .gemini5h, remainingFraction: 0.77)],
+                            ProviderStatus(providerName: "Antigravity", state: .ok(detail: "ok"), updatedAt: time))
+                }
+                let msg = online ? "agy 执行失败: Timeout" : "网络离线，已跳过 agy 同步"
+                return ([.gemini5h: RingReading(id: .gemini5h, remainingFraction: nil)],
+                        ProviderStatus(providerName: "Antigravity", state: .error(message: msg), updatedAt: time))
+            },
+            fetchClaudeCode: { _, time in
+                ([:], ProviderStatus(providerName: "Claude Code", state: .unconfigured(hint: "none"), updatedAt: time))
+            },
+            fetchCodex: { _, time in
+                counter.codexCalls += 1
+                return ([.codex7d: RingReading(id: .codex7d, remainingFraction: 0.55)],
+                        ProviderStatus(providerName: "Codex", state: .ok(detail: "ok"), updatedAt: time).scoped(to: 99), nil)
+            }
+        )
+
+        let settings = WidgetSettings(enabledCategories: [.gemini, .codex])
+        let first = await aggregator.refresh(settings: settings, now: now)
+        #expect(first.reading(for: .gemini5h).remainingPercentageInt == 77)
+        #expect(first.reading(for: .codex7d).remainingPercentageInt == 55)
+        #expect(counter.agCalls == 1 && counter.codexCalls == 1)
+
+        // Offline skips remote Codex call and preserves cached values
+        let offline = await aggregator.refresh(settings: settings, isNetworkOnline: false, now: now.addingTimeInterval(30))
+        #expect(counter.codexCalls == 1)
+        #expect(offline.reading(for: .codex7d).isCached)
+        #expect(offline.reading(for: .codex7d).remainingPercentageInt == 55)
+
+        // Failure triggers 300s cooldown for automatic ticks, while forceManual bypasses it
+        let fail1 = await aggregator.refresh(settings: settings, isNetworkOnline: true, now: now.addingTimeInterval(60))
+        #expect(fail1.reading(for: .gemini5h).isCached)
+        #expect(counter.agCalls == 3)
+        _ = await aggregator.refresh(settings: settings, isNetworkOnline: true, now: now.addingTimeInterval(120))
+        #expect(counter.agCalls == 3)
+        _ = await aggregator.refresh(settings: settings, forceManual: true, isNetworkOnline: true, now: now.addingTimeInterval(150))
+        #expect(counter.agCalls == 4)
+    }
 }

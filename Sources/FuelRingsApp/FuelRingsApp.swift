@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import FuelRingsCore
 import FuelRingsUI
+import Network
 import ServiceManagement
 import SwiftUI
 import WidgetKit
@@ -22,6 +23,13 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private var refreshTimer: Timer?
     private var activityWatcher: ActivityWatcher?
     private var paletteReloadDebounce: DispatchWorkItem?
+    private let pathMonitor = NWPathMonitor()
+    private let pathMonitorQueue = DispatchQueue(label: "com.fuelrings.network-monitor", qos: .utility)
+    private var isNetworkSatisfied = true
+    private var pendingOnlineRefresh = false
+    private var isSystemSleeping = false
+    private var sleepObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
     private static let standaloneWindowOriginKey = "FuelRings.standaloneWindowOrigin.v1"
     private static let standaloneTitlebarHeight: CGFloat = 28
     private var standaloneWindow: StandaloneControlWindow?
@@ -328,9 +336,53 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         watcher.start()
         self.activityWatcher = watcher
 
+        startNetworkAndSleepObservers()
         scheduleTimer()
         Task { @MainActor in
             await refreshNow(forceWidgetReload: true)
+        }
+    }
+
+    private func startNetworkAndSleepObservers() {
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let satisfied = (path.status == .satisfied)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let wasOffline = !self.isNetworkSatisfied
+                self.isNetworkSatisfied = satisfied
+                if satisfied && (wasOffline || self.pendingOnlineRefresh) && !self.isSystemSleeping {
+                    self.pendingOnlineRefresh = false
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard self.isNetworkSatisfied, !self.isSystemSleeping else { return }
+                    await self.refreshNow(forceWidgetReload: false)
+                }
+            }
+        }
+        pathMonitor.start(queue: pathMonitorQueue)
+
+        let center = NSWorkspace.shared.notificationCenter
+        sleepObserver = center.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isSystemSleeping = true
+                self.refreshTimer?.invalidate()
+                self.refreshTimer = nil
+            }
+        }
+        wakeObserver = center.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isSystemSleeping = false
+                self.scheduleTimer()
+            }
         }
     }
 
@@ -442,6 +494,10 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     func refreshNow(forceWidgetReload: Bool = false, fromWidgetTrigger: Bool = false) async {
+        if !model.settings.demoMode && isSystemSleeping {
+            return
+        }
+
         if model.isRefreshing {
             if forceWidgetReload {
                 pendingForcedReload = true
@@ -452,11 +508,20 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             return
         }
 
+        let networkOnline = isNetworkSatisfied
+        if !networkOnline && !model.settings.demoMode {
+            pendingOnlineRefresh = true
+        }
+
         model.isRefreshing = true
         let manualTrigger = fromWidgetTrigger ? SharedSnapshotStore.readRefreshTriggerDate() : nil
         let sourceRevision = model.quotaSourceRevision
         model.resolvedAgyPath = AntigravityQuotaProvider.resolveAgyExecutable(configuredPath: model.settings.agyPath)
-        let refreshed = await aggregator.refresh(settings: model.settings)
+        let refreshed = await aggregator.refresh(
+            settings: model.settings,
+            forceManual: forceWidgetReload || fromWidgetTrigger,
+            isNetworkOnline: networkOnline
+        )
 
         let wasCustomized = model.settings.hasCustomizedCategories
         if model.applyRefreshedSnapshot(refreshed, sourceRevision: sourceRevision) {
@@ -837,6 +902,18 @@ final class HostSyncController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private func quitApp() {
         removePopoverDismissMonitors()
         activityWatcher?.stop()
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        pathMonitor.cancel()
+        let center = NSWorkspace.shared.notificationCenter
+        if let sleepObserver {
+            center.removeObserver(sleepObserver)
+            self.sleepObserver = nil
+        }
+        if let wakeObserver {
+            center.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
         NSApplication.shared.terminate(nil)
     }
 }

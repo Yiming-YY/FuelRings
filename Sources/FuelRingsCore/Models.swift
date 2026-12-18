@@ -574,7 +574,7 @@ public struct ProviderStatus: Equatable, Codable, Sendable {
     var credentialScope: Int?
     var invalidCredentials = false
 
-    func scoped(to scope: Int, invalid: Bool = false) -> Self {
+    func scoped(to scope: Int?, invalid: Bool = false) -> Self {
         var copy = self
         copy.credentialScope = scope
         copy.invalidCredentials = invalid

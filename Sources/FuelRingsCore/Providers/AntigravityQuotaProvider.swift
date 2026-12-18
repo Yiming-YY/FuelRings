@@ -446,13 +446,42 @@ public enum AntigravityQuotaParser {
 }
 
 public struct AntigravityQuotaProvider: Sendable {
+    public typealias HostReachabilityCheck = @Sendable () async -> Bool
+
     private static let prodSummaryURL = URL(string: "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary")!
     private static let dailySummaryURL = URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary")!
     private static let modelsFallbackURL = URL(string: "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels")!
+    private static let oauthReachabilityURL = URL(string: "https://oauth2.googleapis.com/generate_204")!
 
     private static let expectedRings: [RingID] = [.claude5h, .claude7d, .gemini5h, .geminiWeekly]
 
-    public init() {}
+    private let isOAuthHostReachable: HostReachabilityCheck
+
+    public init(
+        isOAuthHostReachable: @escaping HostReachabilityCheck = { await Self.checkOAuthHostReachability() }
+    ) {
+        self.isOAuthHostReachable = isOAuthHostReachable
+    }
+
+    public static func checkOAuthHostReachability(timeout: TimeInterval = 3.0) async -> Bool {
+        let config = URLSessionConfiguration.ephemeral
+        config.waitsForConnectivity = false
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = timeout
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+
+        var request = URLRequest(url: oauthReachabilityURL)
+        request.httpMethod = "HEAD"
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+
+        do {
+            let (_, response) = try await session.data(for: request)
+            return response is HTTPURLResponse
+        } catch {
+            return false
+        }
+    }
 
     public static func resolveAgyExecutable(configuredPath: String = "") -> String? {
         let fm = FileManager.default
@@ -489,9 +518,10 @@ public struct AntigravityQuotaProvider: Sendable {
         agyPath: String = "",
         oauthPath: String,
         customJSONPath: String,
+        isNetworkOnline: Bool = true,
         now: Date = Date()
     ) async -> (readings: [RingID: RingReading], status: ProviderStatus) {
-        // Priority 1: Custom JSON override
+        // Priority 1: Custom JSON override (works offline)
         let resolvedCustomPath = SettingsStore.expandTilde(customJSONPath)
         if FileManager.default.fileExists(atPath: resolvedCustomPath) {
             do {
@@ -508,20 +538,40 @@ public struct AntigravityQuotaProvider: Sendable {
             }
         }
 
-        // Priority 2: Official Antigravity CLI (`agy -p "/usage" --output-format json`)
+        if !isNetworkOnline {
+            let msg = "网络离线，已跳过 agy 同步"
+            let status = ProviderStatus(providerName: "Antigravity", state: .error(message: msg), updatedAt: now)
+            return (unavailableReadings(subtitle: "离线", note: msg), status)
+        }
+
+        // Priority 2: Official Antigravity CLI (only when oauth2.googleapis.com is reachable and CLI is already signed in,
+        // so agy never triggers its interactive browser OAuth fallback in the background).
         var agyFailureMessage: String?
+        var agyInvalidCredentials = false
         if let executable = Self.resolveAgyExecutable(configuredPath: agyPath) {
-            switch await runAgyUsage(executablePath: executable) {
-            case .success(let data):
-                if let parsed = try? AntigravityQuotaParser.parseAgyUsageJSON(data: data), !parsed.isEmpty {
-                    let filled = fillMissingRings(parsed, subtitle: "无数据", note: "agy 未返回此窗口")
-                    let status = ProviderStatus(providerName: "Antigravity", state: .ok(detail: "agy 已同步 (\(parsed.count)/4)"), updatedAt: now)
-                    return (filled, status)
-                } else {
-                    agyFailureMessage = "agy /usage 返回格式无法解析"
+            if await isOAuthHostReachable() {
+                switch await checkAgyAuthStatus(executablePath: executable) {
+                case .signedIn:
+                    switch await runAgyUsage(executablePath: executable) {
+                    case .success(let data):
+                        if let parsed = try? AntigravityQuotaParser.parseAgyUsageJSON(data: data), !parsed.isEmpty {
+                            let filled = fillMissingRings(parsed, subtitle: "无数据", note: "agy 未返回此窗口")
+                            let status = ProviderStatus(providerName: "Antigravity", state: .ok(detail: "agy 已同步 (\(parsed.count)/4)"), updatedAt: now)
+                            return (filled, status)
+                        } else {
+                            agyFailureMessage = "agy /usage 返回格式无法解析"
+                        }
+                    case .failure(let error):
+                        agyFailureMessage = error.localizedDescription
+                    }
+                case .unauthenticated:
+                    agyFailureMessage = "agy 未登录，请先在终端运行 agy login"
+                    agyInvalidCredentials = true
+                case .timeout:
+                    agyFailureMessage = "agy 执行失败: Timeout"
                 }
-            case .failure(let error):
-                agyFailureMessage = error.localizedDescription
+            } else {
+                agyFailureMessage = "网络离线，已跳过 agy 同步"
             }
         }
 
@@ -541,8 +591,10 @@ public struct AntigravityQuotaProvider: Sendable {
             }
         } else {
             if let agyFailureMessage {
-                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: agyFailureMessage), updatedAt: now).scoped(to: 0, invalid: true)
-                return (unavailableReadings(subtitle: "同步失败", note: agyFailureMessage), status)
+                let status = ProviderStatus(providerName: "Antigravity", state: .error(message: agyFailureMessage), updatedAt: now)
+                    .scoped(to: nil, invalid: agyInvalidCredentials)
+                let subtitle = agyInvalidCredentials ? "未登录" : "离线"
+                return (unavailableReadings(subtitle: subtitle, note: agyFailureMessage), status)
             }
             let hint = "未检测到 agy 或 \(oauthPath)"
             let status = ProviderStatus(providerName: "Antigravity", state: .unconfigured(hint: hint), updatedAt: now)
@@ -596,10 +648,31 @@ public struct AntigravityQuotaProvider: Sendable {
         return (unavailableReadings(subtitle: subtitle, note: errMsg), status)
     }
 
+    private enum AgyAuthStatus {
+        case signedIn
+        case unauthenticated
+        case timeout
+    }
+
+    private func checkAgyAuthStatus(executablePath: String) async -> AgyAuthStatus {
+        do {
+            _ = try await ProviderCommand.output(
+                path: executablePath,
+                arguments: ["--log-file", "/dev/null", "login", "--status"],
+                timeout: 5
+            )
+            return .signedIn
+        } catch ProviderCommand.Failure.timeout {
+            return .timeout
+        } catch {
+            return .unauthenticated
+        }
+    }
+
     private func runAgyUsage(executablePath: String) async -> Result<Data, AntigravityQuotaParserError> {
         do {
             return .success(try await ProviderCommand.output(
-                path: executablePath, arguments: ["-p", "/usage", "--output-format", "json"]
+                path: executablePath, arguments: ["--log-file", "/dev/null", "-p", "/usage", "--output-format", "json"]
             ))
         } catch ProviderCommand.Failure.timeout {
             return .failure(.agyCommandFailed("Timeout"))

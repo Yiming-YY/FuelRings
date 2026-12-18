@@ -11,7 +11,10 @@ final class ActivityWatcher {
     private var lastTriggerMTime: Date?
     private var activityPollTimer: Timer?
     private var activityDebounceWork: DispatchWorkItem?
+    private var wakeDebounceWork: DispatchWorkItem?
     private var lastActivityMTime: Date?
+    private var isSleeping = false
+    private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
     private var unlockObserver: NSObjectProtocol?
 
@@ -27,12 +30,12 @@ final class ActivityWatcher {
 
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         self.codexDirectoryPath = "\(home)/.codex"
+        // Do NOT watch agy's cli.log here: FuelRings invoking agy mutates it, which would create a 10s self-trigger loop.
         self.watchedStaticPaths = [
             "\(home)/.codex/history.jsonl",
             "\(home)/.claude/.credentials.json",
             "\(home)/.claude/projects",
             "\(home)/.gemini/antigravity-cli/conversations",
-            "\(home)/.gemini/antigravity-cli/cli.log",
             "\(home)/Library/Application Support/Antigravity/DIPS-wal"
         ]
     }
@@ -50,7 +53,13 @@ final class ActivityWatcher {
         activityPollTimer = nil
         activityDebounceWork?.cancel()
         activityDebounceWork = nil
+        wakeDebounceWork?.cancel()
+        wakeDebounceWork = nil
         let center = NSWorkspace.shared.notificationCenter
+        if let sleepObserver {
+            center.removeObserver(sleepObserver)
+            self.sleepObserver = nil
+        }
         if let wakeObserver {
             center.removeObserver(wakeObserver)
             self.wakeObserver = nil
@@ -126,13 +135,32 @@ final class ActivityWatcher {
 
     private func startWorkspaceObservers() {
         let center = NSWorkspace.shared.notificationCenter
+        sleepObserver = center.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isSleeping = true
+                self.activityPollTimer?.invalidate()
+                self.activityPollTimer = nil
+                self.activityDebounceWork?.cancel()
+                self.activityDebounceWork = nil
+                self.wakeDebounceWork?.cancel()
+                self.wakeDebounceWork = nil
+            }
+        }
         wakeObserver = center.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.onActivityDetected()
+                guard let self else { return }
+                self.isSleeping = false
+                self.startActivityPolling()
+                self.scheduleWakeRefresh(delay: 4)
             }
         }
         unlockObserver = center.addObserver(
@@ -141,9 +169,22 @@ final class ActivityWatcher {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.onActivityDetected()
+                guard let self, !self.isSleeping else { return }
+                self.scheduleWakeRefresh(delay: 3)
             }
         }
+    }
+
+    private func scheduleWakeRefresh(delay: TimeInterval) {
+        wakeDebounceWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.isSleeping else { return }
+                self.onActivityDetected()
+            }
+        }
+        wakeDebounceWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func latestActivityModificationDate() -> Date? {

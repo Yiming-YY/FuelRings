@@ -12,20 +12,29 @@ public actor QuotaAggregator {
     private let fetchClaudeCode: @Sendable (Bool, Date) async -> ProviderResult
     private let fetchCodex: @Sendable (String, Date) async -> CodexResult
     private struct Cache {
-        let scope: Int
+        let paths: [String]
+        let credentialScope: Int?
         let date: Date
         let readings: [RingID: RingReading]
         let extras: CodexExtras?
     }
+    private struct AntigravityCooldown {
+        let configHash: Int
+        let failedAt: Date
+        let result: ProviderResult
+    }
     private var cache: [Source: Cache] = [:]
+    private var antigravityCooldown: AntigravityCooldown?
+    private static let antigravityFailureCooldown: TimeInterval = 300
 
     public init() {
         self.init(
-            fetchAntigravity: { settings, now in
+            fetchAntigravity: { settings, isNetworkOnline, now in
                 await AntigravityQuotaProvider().fetch(
                     agyPath: settings.agyPath,
                     oauthPath: settings.antigravityOAuthPath,
                     customJSONPath: settings.antigravityCustomJSONPath,
+                    isNetworkOnline: isNetworkOnline,
                     now: now
                 )
             },
@@ -39,16 +48,39 @@ public actor QuotaAggregator {
     }
 
     init(
+        fetchAntigravity: @escaping @Sendable (WidgetSettings, Bool, Date) async -> ProviderResult,
+        fetchClaudeCode: @escaping @Sendable (Bool, Date) async -> ProviderResult,
+        fetchCodex: @escaping @Sendable (String, Date) async -> CodexResult
+    ) {
+        self.fetchAntigravity = { settings, now in
+            await fetchAntigravity(settings, true, now)
+        }
+        self.fetchClaudeCode = fetchClaudeCode
+        self.fetchCodex = fetchCodex
+        self.fetchAntigravityWithNetwork = fetchAntigravity
+    }
+
+    init(
         fetchAntigravity: @escaping @Sendable (WidgetSettings, Date) async -> ProviderResult,
         fetchClaudeCode: @escaping @Sendable (Bool, Date) async -> ProviderResult,
         fetchCodex: @escaping @Sendable (String, Date) async -> CodexResult
     ) {
         self.fetchAntigravity = fetchAntigravity
+        self.fetchAntigravityWithNetwork = { settings, _, now in
+            await fetchAntigravity(settings, now)
+        }
         self.fetchClaudeCode = fetchClaudeCode
         self.fetchCodex = fetchCodex
     }
 
-    public func refresh(settings: WidgetSettings, now: Date? = nil) async -> QuotaSnapshot {
+    private let fetchAntigravityWithNetwork: @Sendable (WidgetSettings, Bool, Date) async -> ProviderResult
+
+    public func refresh(
+        settings: WidgetSettings,
+        forceManual: Bool = false,
+        isNetworkOnline: Bool = true,
+        now: Date? = nil
+    ) async -> QuotaSnapshot {
         let startNow = now ?? Date()
         let activeCategories = RingCategory.allCases.filter { settings.enabledCategories.contains($0) }
         let effectiveCategories = activeCategories.isEmpty ? RingCategory.allCases : activeCategories
@@ -77,19 +109,69 @@ public actor QuotaAggregator {
 
         let needClaudeCodeDirect = needClaude && (settings.claudeDataSource == .claudeCode)
 
-        async let agTask: ProviderResult? = needAntigravity ? fetchAntigravity(settings, startNow) : nil
-        async let claudeDirectTask: ProviderResult? = needClaudeCodeDirect ? fetchClaudeCode(true, startNow) : nil
-        async let codexTask: CodexResult? = needCodex ? fetchCodex(settings.codexAuthPath, startNow) : nil
+        let agConfigHash: Int = {
+            var hasher = Hasher()
+            hasher.combine(settings.agyPath)
+            hasher.combine(settings.antigravityOAuthPath)
+            hasher.combine(settings.antigravityCustomJSONPath)
+            hasher.combine(isNetworkOnline)
+            return hasher.finalize()
+        }()
+
+        let cooldownResult: ProviderResult? = {
+            guard !forceManual, let cooldown = antigravityCooldown,
+                  cooldown.configHash == agConfigHash,
+                  (0..<Self.antigravityFailureCooldown).contains(startNow.timeIntervalSince(cooldown.failedAt)) else {
+                return nil
+            }
+            return cooldown.result
+        }()
+
+        let fetchAG = fetchAntigravityWithNetwork
+        let fetchCC = fetchClaudeCode
+        let fetchCX = fetchCodex
+
+        async let agTask: ProviderResult? = {
+            guard needAntigravity else { return nil }
+            if let cooldownResult { return cooldownResult }
+            return await fetchAG(settings, isNetworkOnline, startNow)
+        }()
+        async let claudeDirectTask: ProviderResult? = {
+            guard needClaudeCodeDirect else { return nil }
+            guard isNetworkOnline else { return Self.offlineResult(providerName: "Claude Code", ids: [.claude5h, .claude7d], now: startNow) }
+            return await fetchCC(true, startNow)
+        }()
+        async let codexTask: CodexResult? = {
+            guard needCodex else { return nil }
+            guard isNetworkOnline else {
+                let offline = Self.offlineResult(providerName: "Codex", ids: [.codex5h, .codex7d], now: startNow)
+                return (offline.readings, offline.status, nil)
+            }
+            return await fetchCX(settings.codexAuthPath, startNow)
+        }()
 
         let (agResult, claudeDirectResult, codexResult) = await (agTask, claudeDirectTask, codexTask)
+
+        if let agResult {
+            switch agResult.status.state {
+            case .ok, .unconfigured:
+                antigravityCooldown = nil
+            case .error:
+                if antigravityCooldown == nil || antigravityCooldown?.configHash != agConfigHash || forceManual {
+                    antigravityCooldown = AntigravityCooldown(configHash: agConfigHash, failedAt: startNow, result: agResult)
+                }
+            }
+        }
 
         let hasFreshAntigravityClaude = agResult?.readings[.claude5h]?.remainingFraction != nil
             || agResult?.readings[.claude7d]?.remainingFraction != nil
         var claudeResult = claudeDirectResult
         if settings.claudeDataSource == .auto && needClaude && !hasFreshAntigravityClaude {
-            // Auto uses the file or environment token without prompting for Keychain access.
-            let fallback = await fetchClaudeCode(false, startNow)
-            claudeResult = fallback
+            if isNetworkOnline {
+                // Auto uses the file or environment token without prompting for Keychain access.
+                let fallback = await fetchClaudeCode(false, startNow)
+                claudeResult = fallback
+            }
         }
 
         let fetchedNow = now ?? Date()
@@ -99,12 +181,12 @@ public actor QuotaAggregator {
         if let agResult {
             diagnostics.append(agResult.status)
             let paths = [settings.agyPath, settings.antigravityOAuthPath, settings.antigravityCustomJSONPath]
-            let ag = resolve(.antigravity, agResult, paths: paths, now: fetchedNow)
+            let ag = resolve(.antigravity, agResult, paths: paths, isNetworkOffline: !isNetworkOnline, now: fetchedNow)
             mergedReadings = ag
         }
         if let claudeResult {
             diagnostics.append(claudeResult.status)
-            let direct = resolve(.claudeCode, claudeResult, paths: [], now: fetchedNow)
+            let direct = resolve(.claudeCode, claudeResult, paths: [], isNetworkOffline: !isNetworkOnline, now: fetchedNow)
             if needClaudeCodeDirect || direct.values.contains(where: { $0.remainingFraction != nil }) {
                 mergedReadings = mergedReadings.filter { $0.key.category != .claude }
                 mergedReadings.merge(direct) { _, current in current }
@@ -114,7 +196,7 @@ public actor QuotaAggregator {
         if let codexResult {
             diagnostics.append(codexResult.status)
             let codex = resolve(.codex, (codexResult.readings, codexResult.status),
-                                paths: [settings.codexAuthPath], now: fetchedNow, extras: codexResult.extras)
+                                paths: [settings.codexAuthPath], isNetworkOffline: !isNetworkOnline, now: fetchedNow, extras: codexResult.extras)
             mergedReadings.merge(codex) { _, current in current }
             resolvedExtras = codexResult.extras ?? cache[.codex]?.extras
         }
@@ -137,19 +219,25 @@ public actor QuotaAggregator {
     }
 
     private func resolve(_ source: Source, _ result: ProviderResult, paths: [String],
-                         now: Date, extras: CodexExtras? = nil) -> [RingID: RingReading] {
+                         isNetworkOffline: Bool = false, now: Date, extras: CodexExtras? = nil) -> [RingID: RingReading] {
         let status = result.status
-        var hasher = Hasher()
-        hasher.combine(paths)
-        hasher.combine(status.credentialScope)
-        let scope = hasher.finalize()
         switch status.state {
         case .ok:
-            cache[source] = Cache(scope: scope, date: now, readings: result.readings, extras: extras)
+            cache[source] = Cache(
+                paths: paths,
+                credentialScope: status.credentialScope,
+                date: now,
+                readings: result.readings,
+                extras: extras
+            )
         case .unconfigured:
             cache[source] = nil
         case .error:
-            guard !status.invalidCredentials, let last = cache[source], last.scope == scope,
+            let scopeMatches = isNetworkOffline || (cache[source]?.credentialScope == status.credentialScope)
+            guard !status.invalidCredentials,
+                  let last = cache[source],
+                  last.paths == paths,
+                  scopeMatches,
                   (0..<QuotaSnapshot.cacheLifetime).contains(now.timeIntervalSince(last.date)) else {
                 cache[source] = nil
                 return result.readings
@@ -163,5 +251,14 @@ public actor QuotaAggregator {
             return readings
         }
         return result.readings
+    }
+
+    private static func offlineResult(providerName: String, ids: [RingID], now: Date) -> ProviderResult {
+        var readings: [RingID: RingReading] = [:]
+        for id in ids {
+            readings[id] = RingReading(id: id, remainingFraction: nil, subtitleOverride: "离线", statusNote: "网络离线，已跳过同步")
+        }
+        let status = ProviderStatus(providerName: providerName, state: .error(message: "网络离线，已跳过同步"), updatedAt: now)
+        return (readings, status)
     }
 }
